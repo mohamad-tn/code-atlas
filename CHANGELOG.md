@@ -2,6 +2,16 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+- Real interactive dashboard: bilingual RTL, PM/QA/Dev role lenses, context map from scanned folders/edges,
+  click-to-simulate blast radius, risk radar, session delta, and export tabs. Embedded risk index from the documented formula.
+- Pages demo regenerated from a real scan of `tests/fixtures/polyglot` (no invented services, coverage, or file counts).
+
+### Changed
+- Offline viewer replaces the earlier minimal panel; still zero CDN, strict CSP, text-only rendering.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

@@ -1,6 +1,6 @@
 # أطلس الكود
 
-> أُنشئ بواسطة code-atlas 1.0.0 في 2026-12-07T14:43:21Z. الحقائق حتمية، والملخصات يكتبها الوكيل.
+> أُنشئ بواسطة code-atlas 1.1.0 في 2026-12-07T15:18:10Z. الحقائق حتمية، والملخصات يكتبها الوكيل.
 
 ## نظرة عامة
 
@@ -42,6 +42,6 @@ graph LR
 - `api/Orders/OrderAppService.cs`: layer-bypass: AppService/Controller depends on DbContext directly; use a repository or domain service
 - `web/app/checkout/page.tsx`: client-imports-server-only: @prisma/client
 
-## آخر مجموعة تغييرات (2026-12-07T14:43:21Z)
+## آخر مجموعة تغييرات (2026-12-07T15:18:10Z)
 
 - مضاف: `admin/src/app/stock.component.ts`, `api/Inventory/StockHandler.cs`, `api/Orders/Contracts.cs`, `api/Orders/OrderAppService.cs`, `proto/common.proto`, `proto/orders.proto`, `py/pkg/__init__.py`, `py/pkg/pricing.py`, `py/pkg/util.py`, `py/tests/test_pricing.py`, `svc/cmd/main.go`, `svc/inventory/store.go`, `web/app/checkout/page.tsx`, `web/lib/bus.js`, `web/lib/cart.ts`, `web/lib/format.ts`, `web/lib/pay.js`, `web/tests/cart.test.ts`

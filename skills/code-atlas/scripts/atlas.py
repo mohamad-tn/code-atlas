@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 SCHEMA = "3.0.0"
 MAX_BYTES = 1_000_000
 IGNORE_DIRS = {".git", ".code-atlas", "node_modules", "bin", "obj", "dist", "build", "out", "target",
@@ -584,8 +584,10 @@ def cmd_render(root, args):
     out_md = root / args.out
     out_md.write_text("\n".join(L) + "\n", "utf-8")
     tpl = (Path(__file__).resolve().parent.parent / "assets" / "atlas-viewer.html").read_text("utf-8")
+    non_tests = [f for f, n in files.items() if not n.get("test")]
     data = {"lang": args.lang, "graph": {k: graph[k] for k in ("tool", "updated_at", "stats", "edges", "sessions")},
-            "files": {f: public_node(n) for f, n in files.items()}}
+            "files": {f: public_node(n) for f, n in files.items()},
+            "risk": risk_of(graph, non_tests, git_churn(root), args.depth)}
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     (atlas_dir(root) / "atlas.html").write_text(tpl.replace("/*__ATLAS_DATA__*/null", blob), "utf-8")
     print("[code-atlas] wrote %s and .code-atlas/atlas.html" % args.out)

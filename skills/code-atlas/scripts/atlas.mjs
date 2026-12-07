@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
@@ -447,8 +447,10 @@ function cmdRender(root, a) {
   fs.writeFileSync(path.join(root, a.out), L.join('\n') + '\n', 'utf8');
   const here = path.dirname(fileURLToPath(import.meta.url));
   const tpl = fs.readFileSync(path.join(here, '..', 'assets', 'atlas-viewer.html'), 'utf8');
+  const nonTests = Object.keys(files).filter(f => !files[f].test);
   const data = { lang: a.lang, graph: { tool: graph.tool, updated_at: graph.updated_at, stats: graph.stats, edges: graph.edges, sessions: graph.sessions },
-    files: Object.fromEntries(Object.entries(files).map(([f, n]) => [f, publicNode(n)])) };
+    files: Object.fromEntries(Object.entries(files).map(([f, n]) => [f, publicNode(n)])),
+    risk: riskOf(graph, nonTests, gitChurn(root), a.depth) };
   const blob = JSON.stringify(data).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
   fs.writeFileSync(path.join(atlasDir(root), 'atlas.html'), tpl.replace('/*__ATLAS_DATA__*/null', () => blob), 'utf8');
   console.log(`[code-atlas] wrote ${a.out} and .code-atlas/atlas.html`);
