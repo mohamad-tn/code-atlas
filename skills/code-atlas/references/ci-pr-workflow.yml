@@ -24,3 +24,5 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: mohamad-tn/code-atlas@v1
+        # with:
+        #   check_boundaries: true   # fail when code-atlas.boundaries.json is violated

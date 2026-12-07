@@ -287,5 +287,65 @@ class RiskTests(Base):
         self.assertEqual(risk["score"], risk["impacted"] + 20)
         self.assertFalse(risk["tested"])
 
+
+class BoundaryTests(Base):
+    def test_check_passes_without_config(self):
+        self.scan()
+        out = run([*PY, "check", "--root", str(self.repo)])
+        self.assertIn("nothing to check", out.stdout)
+
+    def test_check_detects_and_parity(self):
+        self.scan()
+        # Introduce a forbidden edge: web page imports an api file via relative path that resolves.
+        # Polyglot has no web->api edge; create one.
+        bad = self.repo / "web/lib/leak.ts"
+        # Point at a real api file using a path alias-style relative climb
+        (self.repo / "web/lib").mkdir(parents=True, exist_ok=True)
+        # Use an import that resolve_js can find: relative to api is awkward from web;
+        # instead add a direct relative file under web that re-exports from a copied path.
+        # Simplest: put a ts file that imports via relative path into api through a symlink-free path.
+        # Create web/bridge.ts importing ../../api/Orders/Contracts.cs? No - wrong extension.
+        # Create api-shaped path under web? Better: add edges artificially by placing
+        # web/x.ts with import from a file we also place that mirrors - actually resolver needs target in files.
+        target = "api/Orders/Contracts.cs"
+        self.assertIn(target, self.graph()["files"])
+        # Create a JS file that uses a relative import reaching api - won't resolve .cs.
+        # So create a .ts twin under api that web can import.
+        twin = self.repo / "api/Orders/contracts.ts"
+        twin.write_text("export const OrderId = 1;\n", "utf-8")
+        bad.write_text("import { OrderId } from '../../api/Orders/contracts';\nexport const x = OrderId;\n", "utf-8")
+        cfg = {
+            "version": 1,
+            "rules": [{"name": "web-must-not-depend-on-api", "from": ["web/**"], "deny": ["api/**"]}],
+        }
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps(cfg), "utf-8")
+        self.scan()
+        e = {(x["from"], x["to"], x["kind"]) for x in self.graph()["edges"]}
+        self.assertIn(("web/lib/leak.ts", "api/Orders/contracts.ts", "import"), e)
+        bad_run = run([*PY, "check", "--root", str(self.repo), "--json"], check=False)
+        self.assertEqual(bad_run.returncode, 1)
+        payload = json.loads(bad_run.stdout)
+        self.assertEqual(payload["violations"][0]["rule"], "web-must-not-depend-on-api")
+        self.assertEqual(payload["violations"][0]["from"], "web/lib/leak.ts")
+        if NODE:
+            bad2 = run([*JS, "check", "--root", str(self.repo), "--json"], check=False)
+            self.assertEqual(bad2.returncode, 1)
+            self.assertEqual(json.loads(bad2.stdout)["violations"], payload["violations"])
+        # Allow when rule removed
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps({"version": 1, "rules": []}), "utf-8")
+        self.assertEqual(run([*PY, "check", "--root", str(self.repo)]).returncode, 0)
+
+    def test_glob_helpers_via_check_kinds(self):
+        self.scan()
+        # event edges should be ignored by default kinds
+        cfg = {"version": 1, "rules": [
+            {"name": "no-events-across", "from": ["api/Orders/**"], "deny": ["api/Inventory/**"], "kinds": ["event"]}
+        ]}
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps(cfg), "utf-8")
+        # polyglot has OrderAppService -> StockHandler event
+        bad = run([*PY, "check", "--root", str(self.repo), "--json"], check=False)
+        self.assertEqual(bad.returncode, 1)
+        self.assertTrue(any(v["kind"] == "event" for v in json.loads(bad.stdout)["violations"]))
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@
 | **تعليق أثر على طلب الدمج** | `scan --since` مع سير عمل جاهز لـ GitHub Actions، آمن مع النسخ المتفرعة |
 | **شريحة سياق** للوكيل | من 200 إلى 600 رمز لكل ملف |
 | **تنبيهات انحراف المعمارية** | مكوّن عميل يستورد وحدات خادم، أو مكوّن Angular يستدعي `HttpClient`، أو AppService يمسك `DbContext` |
+| **قواعد الحدود (CI)** | ملف `code-atlas.boundaries.json`: الطبقة X لا تعتمد على Y؛ الأمر `check` يفشل عند المخالفة |
 | **تقارير** | ملف `CODE_ATLAS.md` بمخططات Mermaid، ولوحة تفاعلية دون إنترنت بالعربية والإنجليزية مع عدسات الأدوار وخريطة سياقات حقيقية ومحاكاة نطاق التأثير ورادار مخاطر |
 
 اللغات والأطر: TypeScript وJavaScript وNext.js وAngular وReact وPython وC# و.NET وABP وGo وProtobuf.
@@ -47,6 +48,7 @@ A=skills/code-atlas/scripts
 python3 $A/atlas.py scan   --root .
 python3 $A/atlas.py impact src/lib/cart.ts --root .
 python3 $A/atlas.py render --root . --lang ar
+python3 $A/atlas.py check  --root .
 ```
 
 خطاف ما بعد الإيداع اختياري: `bash $A/install_hooks.sh`. لا يحذف أي خطاف موجود، ويُزال بالأمر `--uninstall`.

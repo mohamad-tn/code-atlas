@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
@@ -314,7 +314,7 @@ const publicNode = n => Object.fromEntries(Object.entries(n).filter(([k]) => k !
 function writeJson(p, obj) { const tmp = p + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', 'utf8'); fs.renameSync(tmp, p); }
 const mdCode = s => '`' + s.replaceAll('`', "'") + '`';
 
-function prMarkdown(graph, delta) {
+function prMarkdown(graph, delta, boundaries = null) {
   const imp = delta.impact;
   const L = ['<!-- code-atlas -->', '### Code Atlas impact report', '',
     `Changed code files: **${delta.changed.length}** · impacted files: **${imp.impacted.length}** · tests to run: **${imp.tests.length}**`, ''];
@@ -327,6 +327,12 @@ function prMarkdown(graph, delta) {
   if (imp.impacted.length) L.push('<details><summary>Impacted files (reverse dependencies)</summary>', '', ...imp.impacted.slice(0, 100).map(i => `- ${mdCode(i.file)} (distance ${i.distance})`), '', '</details>', '');
   if (imp.tests.length) L.push('**Tests to run:**', '', ...imp.tests.slice(0, 50).map(t => '- ' + mdCode(t)), '');
   if (imp.untested_targets.length) L.push('**Changed files with no test reaching them:**', '', ...imp.untested_targets.slice(0, 50).map(t => '- ' + mdCode(t)), '');
+  if (boundaries) {
+    const viol = checkBoundaries(graph, boundaries);
+    if (viol.length) {
+      L.push(`**Boundary violations: ${viol.length}**`, '', ...viol.slice(0, 30).map(v => `- [${v.rule}] ${mdCode(v.from)} → ${mdCode(v.to)} (${v.kind})`), '');
+    }
+  }
   const drift = delta.changed.flatMap(f => (graph.files[f].drift || []).map(w => [f, w]));
   if (drift.length) L.push('**Architecture drift:**', '', ...drift.map(([f, w]) => `- ${mdCode(f)}: ${w}`), '');
   L.push(`<sub>Static analysis by code-atlas ${VERSION}; edges are best-effort (imports, C# type references, events). Risk = reach + churn + untested, see [risk-score.md](https://github.com/mohamad-tn/code-atlas/blob/main/skills/code-atlas/references/risk-score.md).</sub>`);
@@ -362,7 +368,7 @@ function cmdScan(root, a) {
     files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(graph, changedCode, a.depth), risk: riskOf(graph, changedCode, gitChurn(root), a.depth) };
   writeJson(path.join(d, 'graph.json'), graph);
   writeJson(path.join(d, 'delta-pending.json'), delta);
-  if (a.prSummary) fs.writeFileSync(a.prSummary, prMarkdown(graph, delta), 'utf8');
+  if (a.prSummary) { const b = loadBoundaries(root); fs.writeFileSync(a.prSummary, prMarkdown(graph, delta, b && b.config), 'utf8'); }
   if (!a.quiet) { const s = graph.stats; console.log(`[code-atlas] files=${s.files} edges=${s.edges} reparsed=${s.reparsed} added=${s.added} modified=${s.modified} deleted=${s.deleted}`); }
 }
 
@@ -414,6 +420,81 @@ const T = {
     none: 'لا يوجد.', last: 'آخر مجموعة تغييرات', added: 'مضاف', modified: 'معدّل', deleted: 'محذوف', events: 'روابط الأحداث', notes: 'ملاحظات الميزات' },
 };
 
+
+function boundariesPaths(root) {
+  return [path.join(root, 'code-atlas.boundaries.json'), path.join(root, '.code-atlas', 'boundaries.json')];
+}
+
+function loadBoundaries(root) {
+  for (const p of boundariesPaths(root)) {
+    if (!fs.existsSync(p)) continue;
+    let data;
+    try { data = JSON.parse(fs.readFileSync(p, 'utf8')); }
+    catch (e) { die(`code-atlas: invalid JSON in ${p}: ${e.message}`); }
+    if (!data || typeof data !== 'object' || !Array.isArray(data.rules)) die(`code-atlas: ${p} must be an object with a rules array`);
+    return { path: p, config: data };
+  }
+  return null;
+}
+
+function globToRe(pat) {
+  let i = 0, out = '^';
+  while (i < pat.length) {
+    if (pat.startsWith('**/', i)) { out += '(?:.*/)?'; i += 3; }
+    else if (pat.startsWith('**', i)) { out += '.*'; i += 2; }
+    else if (pat[i] === '*') { out += '[^/]*'; i += 1; }
+    else if (pat[i] === '?') { out += '[^/]'; i += 1; }
+    else { out += pat[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); i += 1; }
+  }
+  return new RegExp(out + '$');
+}
+
+function matchAny(filePath, patterns) {
+  return patterns.some(p => globToRe(p).test(filePath));
+}
+
+function checkBoundaries(graph, config) {
+  const files = graph.files || {};
+  const violations = [];
+  for (const rule of config.rules || []) {
+    if (!rule || typeof rule !== 'object') continue;
+    const name = String(rule.name || rule.id || 'unnamed');
+    let frm = rule.from || [], deny = rule.deny || rule.to || [];
+    if (typeof frm === 'string') frm = [frm];
+    if (typeof deny === 'string') deny = [deny];
+    let kinds = rule.kinds || ['import', 'ref'];
+    if (typeof kinds === 'string') kinds = [kinds];
+    if (!frm.length || !deny.length) continue;
+    for (const e of graph.edges || []) {
+      if (!kinds.includes(e.kind)) continue;
+      if (!(e.from in files) || !(e.to in files)) continue;
+      if (matchAny(e.from, frm) && matchAny(e.to, deny)) {
+        violations.push({ rule: name, from: e.from, to: e.to, kind: e.kind, label: e.label || '' });
+      }
+    }
+  }
+  return violations.sort((a, b) => a.rule.localeCompare(b.rule) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.kind.localeCompare(b.kind));
+}
+
+function cmdCheck(root, a) {
+  const loaded = loadBoundaries(root);
+  if (!loaded) {
+    if (a.strict) die('code-atlas: no code-atlas.boundaries.json (or .code-atlas/boundaries.json) found');
+    if (!a.quiet) console.log('code-atlas: no boundaries file; nothing to check');
+    return;
+  }
+  const graph = needGraph(root);
+  const viol = checkBoundaries(graph, loaded.config);
+  if (a.json) {
+    console.log(JSON.stringify({ config: path.relative(root, loaded.path).split(path.sep).join('/'), violations: viol }, null, 2));
+  } else if (!a.quiet) {
+    console.log(`code-atlas: boundaries ${path.relative(root, loaded.path).split(path.sep).join('/')} — ${viol.length} violation(s)`);
+    for (const v of viol.slice(0, 200)) console.log(`  [${v.rule}] ${v.from} -${v.kind}-> ${v.to}${v.label ? ' (' + v.label + ')' : ''}`);
+    if (viol.length > 200) console.log(`  … ${viol.length - 200} more`);
+  }
+  if (viol.length) process.exit(1);
+}
+
 function cmdRender(root, a) {
   const graph = needGraph(root), t = T[a.lang], files = graph.files, edges = graph.edges;
   const ctxEdges = new Map(), indeg = {};
@@ -457,14 +538,14 @@ function cmdRender(root, a) {
 }
 
 function parseArgs(argv) {
-  const a = { cmd: argv[0], root: '.', depth: 3, since: '', prSummary: '', quiet: false, json: false, lang: 'en', out: 'CODE_ATLAS.md', target: '' };
+  const a = { cmd: argv[0], root: '.', depth: 3, since: '', prSummary: '', quiet: false, json: false, strict: false, lang: 'en', out: 'CODE_ATLAS.md', target: '' };
   if (a.cmd === '--version') { console.log(VERSION); process.exit(0); }
-  const usage = 'usage: atlas.mjs {scan|impact|slice|render} [--root DIR] [--depth N] [--since REF] [--pr-summary FILE] [--quiet] [--json] [--lang en|ar] [--out FILE] [target]';
-  if (!['scan', 'impact', 'slice', 'render'].includes(a.cmd)) die(usage);
+  const usage = 'usage: atlas.mjs {scan|impact|slice|render|check} [--root DIR] [--depth N] [--since REF] [--pr-summary FILE] [--quiet] [--json] [--strict] [--lang en|ar] [--out FILE] [target]';
+  if (!['scan', 'impact', 'slice', 'render', 'check'].includes(a.cmd)) die(usage);
   for (let i = 1; i < argv.length; i++) {
     const k = argv[i], v = () => (i + 1 < argv.length ? argv[++i] : die(`code-atlas: ${k} needs a value`));
     if (k === '--root') a.root = v(); else if (k === '--depth') a.depth = parseInt(v(), 10) || 3; else if (k === '--since') a.since = v();
-    else if (k === '--pr-summary') a.prSummary = v(); else if (k === '--quiet') a.quiet = true; else if (k === '--json') a.json = true;
+    else if (k === '--pr-summary') a.prSummary = v(); else if (k === '--quiet') a.quiet = true; else if (k === '--json') a.json = true; else if (k === '--strict') a.strict = true;
     else if (k === '--lang') { a.lang = v(); if (!(a.lang in T)) die('code-atlas: --lang must be en or ar'); }
     else if (k === '--out') a.out = v(); else if (!k.startsWith('--') && !a.target) a.target = k; else die(usage);
   }
@@ -475,4 +556,4 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 const root = path.resolve(args.root);
 if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) die('code-atlas: root is not a directory: ' + root);
-({ scan: cmdScan, impact: cmdImpact, slice: cmdSlice, render: cmdRender })[args.cmd](root, args);
+({ scan: cmdScan, impact: cmdImpact, slice: cmdSlice, render: cmdRender, check: cmdCheck })[args.cmd](root, args);

@@ -37,6 +37,7 @@ SHA-256 changed.
 | **PR impact comment** | `scan --since <base>` + a ready GitHub Actions workflow (fork-safe) |
 | **Context slice** for the agent | ~200–600 tokens per file: symbols, deps, users, events, drift |
 | **Architecture drift hints** | client code importing server-only modules, components calling `HttpClient`, AppServices holding a `DbContext` |
+| **Boundary rules (CI)** | `code-atlas.boundaries.json`: layer X must not depend on Y; `check` exits 1 on violations |
 | **Reports** | `CODE_ATLAS.md` with Mermaid, and an offline interactive dashboard (en/ar, RTL) with PM/QA/Dev role lenses, a real context map, blast-radius simulation, and a risk radar |
 
 Stacks: TypeScript/JavaScript (relative imports, `tsconfig` path aliases, `require`), Next.js, Angular, React,
@@ -74,6 +75,7 @@ python3 $A/atlas.py scan   --root .                       # or: node $A/atlas.mj
 python3 $A/atlas.py impact src/lib/cart.ts --root .       # --json, --depth N
 python3 $A/atlas.py slice  src/lib/cart.ts --root .       # writes .code-atlas/context-slice.json
 python3 $A/atlas.py render --root . --lang ar             # CODE_ATLAS.md + .code-atlas/atlas.html
+python3 $A/atlas.py check  --root .                       # fail if code-atlas.boundaries.json is violated
 python3 $A/atlas.py scan   --root . --since origin/main --pr-summary atlas-pr.md
 ```
 

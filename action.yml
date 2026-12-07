@@ -17,6 +17,10 @@ inputs:
     description: Token for commenting. Defaults to the workflow token. Needs pull-requests: write on same-repo PRs.
     required: false
     default: ${{ github.token }}
+  check_boundaries:
+    description: If true, fail the job when code-atlas.boundaries.json reports violations (after scan).
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
