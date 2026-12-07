@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code Atlas Pro — Monorepo &amp; Microservices</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+    body {
+      font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    .node-card {
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      cursor: pointer;
+    }
+    .node-card:hover {
+      transform: translateY(-2px);
+    }
+    .edge-line {
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+    }
+    .pulse-ring {
+      animation: pulseRing 1.8s infinite;
+    }
+    @keyframes pulseRing {
+      0% { stroke-opacity: 0.9; stroke-width: 2; }
+      50% { stroke-opacity: 0.3; stroke-width: 5; }
+      100% { stroke-opacity: 0.9; stroke-width: 2; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation, Language & Role Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="network" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="ui-title" class="text-base sm:text-lg font-bold text-slate-900 leading-tight">خريطة الكود الحية (Code Atlas Pro)</h1>
+            <span id="ui-badge-hook" class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Git Hook نشط · الجلسة #18</span>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap mt-0.5 text-xs text-slate-500">
+            <span id="ui-subtitle">Monorepo (8 خدمات · 1,140 ملفاً)</span>
+            <span>·</span>
+            <span class="font-mono-code text-[11px] bg-slate-100 px-1.5 rounded">ABP .NET 9</span>
+            <span class="font-mono-code text-[11px] bg-slate-100 px-1.5 rounded">Go gRPC</span>
+            <span class="font-mono-code text-[11px] bg-slate-100 px-1.5 rounded">Next.js 15</span>
+            <span class="font-mono-code text-[11px] bg-slate-100 px-1.5 rounded">Angular 19</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Language Toggle (ar / en) -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl" role="group" aria-label="Language">
+          <button type="button" data-lang="ar" class="lang-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm">AR</button>
+          <button type="button" data-lang="en" class="lang-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900">EN</button>
+        </div>
+
+        <!-- Role Lens Switcher -->
+        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl" role="group" aria-label="Role">
+          <button type="button" data-role="pm" class="role-btn px-3 py-1 rounded-lg text-xs font-semibold transition bg-white text-indigo-700 shadow-sm">مدير المشروع</button>
+          <button type="button" data-role="qa" class="role-btn px-3 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900">المختبر (QA)</button>
+          <button type="button" data-role="dev" class="role-btn px-3 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900">المبرمج</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-slate-100">
+      <button type="button" data-tab="map" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap">
+        <i data-lucide="git-fork" class="w-4 h-4"></i>
+        <span id="tab-lbl-map">الخريطة الهرمية والتغطية</span>
+      </button>
+      <button type="button" data-tab="radar" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+        <i data-lucide="shield-alert" class="w-4 h-4"></i>
+        <span id="tab-lbl-radar">رادار المخاطر والاختبار</span>
+        <span class="px-1.5 py-0.2 rounded-full text-xs bg-rose-100 text-rose-700">3</span>
+      </button>
+      <button type="button" data-tab="features" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+        <i data-lucide="layers" class="w-4 h-4"></i>
+        <span id="tab-lbl-features">دليل الخدمات والعقود</span>
+      </button>
+      <button type="button" data-tab="delta" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+        <i data-lucide="history" class="w-4 h-4"></i>
+        <span id="tab-lbl-delta">سجل الجلسات و PR Hook</span>
+      </button>
+      <button type="button" data-tab="markdown" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+        <i data-lucide="file-code-2" class="w-4 h-4"></i>
+        <span id="tab-lbl-export">تصدير .md وسياق الوكيل</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- KPI Summary Strip -->
+  <section class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p id="kpi-1-lbl" class="text-xs text-slate-500 font-medium">خدمات المونوريبو</p>
+          <p class="text-2xl font-bold text-slate-900 mt-0.5">8 <span id="kpi-1-sub" class="text-xs font-normal text-slate-500">خدمات · 1,140 ملف</span></p>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <i data-lucide="boxes" class="w-5 h-5"></i>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p id="kpi-2-lbl" class="text-xs text-slate-500 font-medium">نقاط حرجة غير مختبرة</p>
+          <p class="text-2xl font-bold text-rose-600 mt-0.5">2 <span id="kpi-2-sub" class="text-xs font-normal text-slate-500">0% تغطية</span></p>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+          <i data-lucide="shield-off" class="w-5 h-5"></i>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p id="kpi-3-lbl" class="text-xs text-slate-500 font-medium">تغييرات الجلسة #18</p>
+          <p class="text-2xl font-bold text-emerald-600 mt-0.5">+2 / ~3 / -1</p>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <i data-lucide="git-commit" class="w-5 h-5"></i>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p id="kpi-4-lbl" class="text-xs text-slate-500 font-medium">توفير التوكنز (Delta)</p>
+          <p class="text-2xl font-bold text-slate-900 mt-0.5">97% <span id="kpi-4-sub" class="text-xs font-normal text-emerald-600">6 من 1,140</span></p>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+          <i data-lucide="zap" class="w-5 h-5"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Instant Impact Q&A Bar -->
+  <section class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+    <div class="bg-white rounded-2xl border border-indigo-200/80 shadow-sm p-3.5 flex flex-col gap-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-indigo-700 shrink-0">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span id="qa-bar-title">استعلام التأثير الفوري (&lt; 400 توكن):</span>
+        </div>
+        <input id="impact-query-input" type="text" placeholder="اسأل الخريطة: ما الذي ينكسر لو عدّلت TotalAmount أو contracts-proto؟" class="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <button type="button" id="btn-ask-impact" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">تحليل</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-preset="proto" class="preset-q text-[11px] px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 transition">لو عدّلت عقد TotalAmount في Protobuf؟</button>
+        <button type="button" data-preset="untested" class="preset-q text-[11px] px-2.5 py-1 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 transition">ما هي الخدمات المتأثرة غير المختبرة؟</button>
+        <button type="button" data-preset="kafka" class="preset-q text-[11px] px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-700 transition">أين توجد روابط Kafka / EventBus الخفية؟</button>
+      </div>
+      <div id="impact-answer-box" class="hidden p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs text-slate-800 leading-relaxed"></div>
+    </div>
+  </section>
+
+  <!-- Main Content Views -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1">
+
+    <!-- TAB 1: Hierarchical C4 Interactive Map -->
+    <section id="tab-map" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            <button type="button" data-zoom="contexts" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-700 shadow-sm">1. المونوريبو (C4)</button>
+            <button type="button" data-zoom="e2e" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">2. رحلة الدفع (E2E)</button>
+            <button type="button" data-zoom="invisible" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">3. Kafka &amp; gRPC</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-simulate" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition">
+              <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+              <span id="btn-sim-lbl">محاكاة تأثير التعديل</span>
+            </button>
+            <button type="button" id="btn-reset-graph" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+              إعادة ضبط
+            </button>
+          </div>
+        </div>
+
+        <p id="zoom-subtitle" class="text-xs text-slate-500"></p>
+
+        <div class="relative bg-slate-50 rounded-xl border border-slate-200/70 overflow-hidden">
+          <svg id="atlas-svg" viewBox="0 0 780 420" class="w-full h-auto block select-none">
+            <defs>
+              <marker id="arrow-default" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="#94a3b8"/>
+              </marker>
+              <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="#4f46e5"/>
+              </marker>
+              <marker id="arrow-impact" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="#e11d48"/>
+              </marker>
+              <marker id="arrow-event" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="#d97706"/>
+              </marker>
+            </defs>
+            <g id="svg-edges"></g>
+            <g id="svg-nodes"></g>
+          </svg>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-indigo-600 inline-block"></span> المحدد</div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> تغطية اختبارات عالية (&ge;80%)</div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span> رابط خفي (Kafka / gRPC)</div>
+          <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> غير مختبر / متأثر بالتعديل</div>
+        </div>
+      </div>
+
+      <!-- Detail Inspector Panel -->
+      <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-3" id="inspector-panel"></div>
+    </section>
+
+    <!-- TAB 2: Drift, Hotspots & Smart QA Radar -->
+    <section id="tab-radar" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="alert-octagon" class="w-5 h-5 text-rose-600"></i>
+              رادار الانحراف المعماري (Drift Radar)
+            </h2>
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700">2 مخالفات</span>
+          </div>
+          <div id="drift-list" class="space-y-3"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="flame" class="w-5 h-5 text-amber-600"></i>
+              المناطق الساخنة وتغطية الاختبارات
+            </h2>
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">آخر 5 جلسات</span>
+          </div>
+          <div id="hotspot-list" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="check-square" class="w-5 h-5 text-indigo-600"></i>
+              قائمة الاختبار المستهدفة (Smart QA Checklist)
+            </h2>
+            <p class="text-xs text-slate-500">تُولّد تلقائياً للمسارات المتأثرة بتعديلات الجلسة #18، مع تمييز الخدمات غير المختبرة</p>
+          </div>
+          <span id="qa-progress" class="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700">0 / 4 مكتمل</span>
+        </div>
+        <div id="qa-checklist" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Feature & Contract Explorer -->
+    <section id="tab-features" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="relative flex-1 min-w-[220px]">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+          <input id="feature-search" type="text" placeholder="ابحث بالخدمة، التوقيع، العقد Protobuf، أو إطار العمل..." class="w-full pr-9 pl-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">الكل (8)</button>
+          <button type="button" data-filter="changed" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">معدّل بالجلسة (4)</button>
+          <button type="button" data-filter="untested" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">غير مختبر (2)</button>
+          <button type="button" data-filter="drift" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">انحراف معماري (2)</button>
+        </div>
+      </div>
+
+      <div id="features-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- TAB 4: Session Delta & PR Hook -->
+    <section id="tab-delta" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">سجل الجلسات التراكمي وتعليق الـ Pull Request التلقائي</h2>
+            <p class="text-xs text-slate-500">تعمل المهارة صامتاً عبر Git Hook بعد كل تعديل لتحديث المخزن وكتابة تقرير PR جاهز للمراجعة</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-session="s18" class="session-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">الجلسة #18 (PR #412)</button>
+            <button type="button" data-session="s17" class="session-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">الجلسة #17</button>
+          </div>
+        </div>
+        <div id="delta-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: Markdown & Context Slice Export -->
+    <section id="tab-markdown" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex flex-wrap items-center gap-2 bg-slate-100 p-1 rounded-xl">
+            <button type="button" data-export="md" class="export-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-700 shadow-sm">CODE_ATLAS.md</button>
+            <button type="button" data-export="slice" class="export-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">سياق الوكيل (480 توكن JSON)</button>
+            <button type="button" data-export="pr" class="export-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">تعليق GitHub PR التلقائي</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-copy-md" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              نسخ
+            </button>
+            <button type="button" id="btn-download-md" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200 transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              تنزيل
+            </button>
+          </div>
+        </div>
+        <p id="export-desc" class="text-xs text-slate-500 mb-3"></p>
+        <pre id="md-preview" class="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs leading-relaxed overflow-x-auto font-mono-code whitespace-pre-wrap"></pre>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <script>
+    const I18N = {
+      ar: {
+        title: 'خريطة الكود الحية (Code Atlas Pro)',
+        badgeHook: 'Git Hook نشط · الجلسة #18',
+        subtitle: 'Monorepo (8 خدمات · 1,140 ملفاً)',
+        pm: 'مدير المشروع', qa: 'المختبر (QA)', dev: 'المبرمج',
+        tabMap: 'الخريطة الهرمية والتغطية', tabRadar: 'رادار المخاطر والاختبار',
+        tabFeatures: 'دليل الخدمات والعقود', tabDelta: 'سجل الجلسات و PR Hook', tabExport: 'تصدير .md وسياق الوكيل',
+        kpi1: 'خدمات المونوريبو', kpi1s: 'خدمات · 1,140 ملف',
+        kpi2: 'نقاط حرجة غير مختبرة', kpi2s: '0% تغطية',
+        kpi3: 'تغييرات الجلسة #18', kpi4: 'توفير التوكنز (Delta)', kpi4s: '6 من 1,140',
+        qaTitle: 'استعلام التأثير الفوري (< 400 توكن):',
+        simBtn: 'محاكاة تأثير التعديل',
+        zoomCtx: 'المستوى 1 (C4 Monorepo): نظرة عليا على 8 خدمات مستقلة وحزمة عقود مشتركة بدلاً من 1,140 ملفاً.',
+        zoomE2e: 'المستوى 2 (رحلة الدفع E2E): تتبع مسار الطلب من Next.js ← العقود ← ABP Orders ← Go Inventory ← الفوترة.',
+        zoomInv: 'المستوى 3 (الروابط الخفية): يبرز فقط رسائل Kafka (OrderCreatedEto) ونداءات gRPC بين اللغات المختلفة.'
+      },
+      en: {
+        title: 'Code Atlas Pro — Living Architecture',
+        badgeHook: 'Git Hook Active · Session #18',
+        subtitle: 'Monorepo (8 Services · 1,140 Files)',
+        pm: 'Project Manager', qa: 'QA Engineer', dev: 'Developer',
+        tabMap: 'C4 Map & Coverage', tabRadar: 'Drift & QA Radar',
+        tabFeatures: 'Services & Contracts', tabDelta: 'Session Delta & PR Hook', tabExport: 'Export .md & AI Slice',
+        kpi1: 'Monorepo Services', kpi1s: 'services · 1,140 files',
+        kpi2: 'Untested Critical Nodes', kpi2s: '0% coverage',
+        kpi3: 'Session #18 Changes', kpi4: 'Token Savings (Delta)', kpi4s: '6 of 1,140',
+        qaTitle: 'Instant Impact Q&A (< 400 tokens):',
+        simBtn: 'Simulate Blast Radius',
+        zoomCtx: 'Level 1 (C4 Monorepo): Clean overview of 8 services and shared Protobuf contracts instead of 1,140 files.',
+        zoomE2e: 'Level 2 (Checkout E2E Flow): Traces request from Next.js -> Protobuf -> ABP Orders -> Go Inventory -> Billing.',
+        zoomInv: 'Level 3 (Invisible Links): Highlights cross-service Kafka events (OrderCreatedEto) and gRPC calls.'
+      }
+    };
+
+    const NODES = [
+      {
+        id: 'storefront',
+        titleAr: 'متجر العملاء', titleEn: 'Storefront Web',
+        subtitle: 'Next.js 15 · RSC',
+        framework: 'Next.js',
+        file: 'apps/storefront/app/checkout/action.ts',
+        line: 84,
+        signature: 'submitCheckoutAction(cartId: string, coupon?: string): Promise<OrderResult>',
+        coverage: 88,
+        x: 110, y: 80,
+        status: 'modified', critical: false, hasDrift: false,
+        pmSummary: 'واجهة العملاء لإنشاء الطلبات وتطبيق الكوبونات وإتمام الدفع.',
+        pmSummaryEn: 'Customer-facing checkout flow handling cart submission and promo codes.',
+        qaNotes: 'اختبر تطبيق الكوبون وتحديث السعر قبل التحويل لبوابة الدفع.',
+        devNotes: 'يستدعي Orders API عبر العقد المشترك packages/contracts-proto.',
+        functions: ['submitCheckoutAction() :L84', 'useCartStore() :L22'],
+        events: ['REST: POST /api/orders'],
+        dependents: ['contracts', 'orders'], dependencies: []
+      },
+      {
+        id: 'admin',
+        titleAr: 'لوحة الإدارة', titleEn: 'Admin Portal',
+        subtitle: 'Angular 19 · Signals',
+        framework: 'Angular',
+        file: 'apps/admin/src/app/stock/stock.component.ts',
+        line: 112,
+        signature: 'approveAdjustment(sku: string, delta: number): Observable<void>',
+        coverage: 74,
+        x: 110, y: 315,
+        status: 'stable', critical: false, hasDrift: true,
+        pmSummary: 'لوحة تحكم الموظفين لاعتماد الفواتير ومراقبة المخزون.',
+        pmSummaryEn: 'Internal back-office portal for inventory adjustments and invoice approvals.',
+        qaNotes: 'تحقق من صلاحيات المشرف وتحديث عداد المخزون لحظياً.',
+        devNotes: 'انحراف: المكون يستدعي HttpClient مباشرة متجاوزاً StockSignalStore.',
+        functions: ['approveAdjustment() :L112', 'StockSignalStore :L19'],
+        events: ['REST: /api/inventory'],
+        dependents: ['inventory'], dependencies: []
+      },
+      {
+        id: 'contracts',
+        titleAr: 'العقود المشتركة', titleEn: 'Shared Contracts',
+        subtitle: 'Protobuf · OpenAPI',
+        framework: 'Monorepo Pkg',
+        file: 'packages/contracts-proto/orders/v2/order.proto',
+        line: 38,
+        signature: 'message OrderCreatedEto { string order_id = 1; Money total_amount = 2; }',
+        coverage: 100,
+        x: 290, y: 200,
+        status: 'modified', critical: true, hasDrift: false,
+        pmSummary: 'لغة التفاهم المشتركة بين كل الخدمات؛ أي تعديل هنا يمس 4 خدمات فوراً.',
+        pmSummaryEn: 'Shared schema contract connecting Next.js, ABP .NET, and Go services.',
+        qaNotes: 'تأكد من التوافق الخلفي (Backward Compatibility) عند تعديل أي حقل.',
+        devNotes: 'تم تعديل حقل TotalAmount في السطر 38 مما أثر على Orders و Billing و Go Inventory.',
+        functions: ['OrderCreatedEto :L38', 'Money.proto :L12'],
+        events: ['Schema: Protobuf v2'],
+        dependents: ['orders', 'inventory', 'billing'], dependencies: ['storefront']
+      },
+      {
+        id: 'identity',
+        titleAr: 'الهوية والصلاحيات', titleEn: 'Identity Service',
+        subtitle: 'ABP OpenIddict',
+        framework: 'ABP .NET 9',
+        file: 'services/identity-abp/src/PermissionChecker.cs',
+        line: 54,
+        signature: 'Task<bool> IsGrantedAsync(Guid tenantId, string permissionName)',
+        coverage: 95,
+        x: 470, y: 65,
+        status: 'stable', critical: true, hasDrift: false,
+        pmSummary: 'يدير تسجيل الدخول، عزل المستأجرين (Multi-Tenancy)، وصلاحيات الأدوار.',
+        pmSummaryEn: 'Handles authentication, multi-tenant isolation, and role-based permissions.',
+        qaNotes: 'تحقق من عزل بيانات المستأجرين في جميع نقاط النهاية.',
+        devNotes: 'موثق ومغطى باختبارات تكامل بنسبة 95%.',
+        functions: ['IsGrantedAsync() :L54', 'IssueJwtAsync() :L98'],
+        events: ['JWT Claims'],
+        dependents: ['orders', 'billing'], dependencies: []
+      },
+      {
+        id: 'orders',
+        titleAr: 'خدمة الطلبات', titleEn: 'Orders Service',
+        subtitle: 'ABP AppService',
+        framework: 'ABP .NET 9',
+        file: 'services/orders-abp/src/OrderAppService.cs',
+        line: 142,
+        signature: 'Task<OrderDto> CreateOrderAsync(CreateOrderDto input)',
+        coverage: 82,
+        x: 470, y: 185,
+        status: 'added', critical: true, hasDrift: true,
+        pmSummary: 'تنشئ الطلب، تطبق الخصم، وتطلق حدث الحجز لخدمتي المخزون والفوترة.',
+        pmSummaryEn: 'Creates orders, applies promo discounts, and publishes OrderCreatedEto.',
+        qaNotes: 'اختبر إنشاء طلب مع كوبون خصم وتأكد من وصول الحدث لخدمة Go.',
+        devNotes: 'انحراف: تحقن InventoryDbContext مباشرة في السطر 160 بدلاً من استخدام gRPC/Event.',
+        functions: ['CreateOrderAsync() :L142', 'ApplyDiscountAsync() :L178'],
+        events: ['Kafka: OrderCreatedEto'],
+        dependents: ['inventory', 'billing'], dependencies: ['contracts', 'identity']
+      },
+      {
+        id: 'inventory',
+        titleAr: 'خدمة المخزون', titleEn: 'Inventory (Go)',
+        subtitle: 'Go · gRPC + Kafka',
+        framework: 'Go Microservice',
+        file: 'services/inventory-go/internal/consumer/order_handler.go',
+        line: 67,
+        signature: 'func (h *Handler) OnOrderCreated(ctx context.Context, evt *OrderCreatedEto) error',
+        coverage: 0,
+        x: 470, y: 330,
+        status: 'modified', critical: true, hasDrift: false,
+        pmSummary: 'خدمة عالية الأداء بلغة Go تخصم الكميات فور تأكيد الطلب.',
+        pmSummaryEn: 'High-throughput Go microservice reserving stock asynchronously via Kafka.',
+        qaNotes: 'تنبيه حرج: تغطية الاختبارات 0%! يجب اختبار التزامن ونقص المخزون يدوياً.',
+        devNotes: 'غير مختبرة! تم تعديل قفل التزامن Redis Lock في السطر 67.',
+        functions: ['OnOrderCreated() :L67', 'ReserveStockGRPC() :L104'],
+        events: ['Kafka: OrderCreatedEto', 'Kafka: LowStockEto'],
+        dependents: ['notify'], dependencies: ['orders', 'admin', 'contracts']
+      },
+      {
+        id: 'billing',
+        titleAr: 'خدمة الفوترة', titleEn: 'Billing Service',
+        subtitle: '.NET 9 · Ledger',
+        framework: 'ABP .NET 9',
+        file: 'services/billing-dotnet/src/InvoiceManager.cs',
+        line: 91,
+        signature: 'Task<InvoiceDto> GenerateInvoiceAsync(OrderCreatedEto evt)',
+        coverage: 91,
+        x: 670, y: 135,
+        status: 'stable', critical: true, hasDrift: false,
+        pmSummary: 'تولّد الفواتير الضريبية والقيود المحاسبية بعد اعتماد الطلب.',
+        pmSummaryEn: 'Generates tax invoices and accounting ledger entries on order confirmation.',
+        qaNotes: 'تأكد من مطابقة قيمة الخصم في الفاتورة مع القيد المحاسبي.',
+        devNotes: 'تعتمد على حقل TotalAmount من عقد OrderCreatedEto.',
+        functions: ['GenerateInvoiceAsync() :L91', 'PostLedgerAsync() :L135'],
+        events: ['Kafka: InvoicePaidEto'],
+        dependents: ['notify'], dependencies: ['orders', 'identity', 'contracts']
+      },
+      {
+        id: 'notify',
+        titleAr: 'عامل الإشعارات', titleEn: 'Notify Worker',
+        subtitle: 'SignalR · Worker',
+        framework: '.NET Worker',
+        file: 'services/notify-worker/src/AlertConsumer.cs',
+        line: 44,
+        signature: 'Task HandleLowStockAsync(LowStockEto evt)',
+        coverage: 0,
+        x: 670, y: 300,
+        status: 'added', critical: false, hasDrift: false,
+        pmSummary: 'يرسل تنبيهات لحظية للوحة الإدارة وإيصالات البريد الإلكتروني للعملاء.',
+        pmSummaryEn: 'Sends real-time SignalR stock alerts and customer email receipts.',
+        qaNotes: 'غير مغطى باختبارات أوتوماتيكية؛ تحقق من وصول إشعار نقص المخزون.',
+        devNotes: 'أضيف في الجلسة #18؛ يحتاج إلى Unit Tests.',
+        functions: ['HandleLowStockAsync() :L44', 'SendReceiptEmail() :L88'],
+        events: ['Kafka: LowStockEto'],
+        dependents: [], dependencies: ['inventory', 'billing']
+      }
+    ];
+
+    const EDGES = [
+      { from: 'storefront', to: 'contracts', label: 'OpenAPI / DTO', kind: 'direct', e2e: true },
+      { from: 'contracts', to: 'orders', label: 'Proto v2', kind: 'direct', e2e: true },
+      { from: 'contracts', to: 'inventory', label: 'gRPC Schema', kind: 'event', e2e: false },
+      { from: 'contracts', to: 'billing', label: 'Proto v2', kind: 'direct', e2e: false },
+      { from: 'admin', to: 'inventory', label: 'REST Proxy', kind: 'direct', e2e: false },
+      { from: 'identity', to: 'orders', label: 'Tenant JWT', kind: 'direct', e2e: true },
+      { from: 'identity', to: 'billing', label: 'Claims', kind: 'direct', e2e: false },
+      { from: 'orders', to: 'inventory', label: 'OrderCreatedEto', kind: 'event', e2e: true },
+      { from: 'orders', to: 'billing', label: 'OrderCreatedEto', kind: 'event', e2e: true },
+      { from: 'inventory', to: 'notify', label: 'LowStockEto', kind: 'event', e2e: true },
+      { from: 'billing', to: 'notify', label: 'InvoicePaidEto', kind: 'event', e2e: false }
+    ];
+
+    const DRIFT_ALERTS = [
+      {
+        severity: 'حرج',
+        title: 'تجاوز حدود الخدمة في المونوريبو (Boundary Violation)',
+        location: 'services/orders-abp/src/OrderAppService.cs:160',
+        detail: 'حقن الوكيل InventoryDbContext مباشرة داخل خدمة الطلبات بدلاً من التواصل عبر عقد gRPC أو حدث Kafka.',
+        fix: 'استبدل الاستعلام المباشر بنداء ReserveStockGRPC() أو الاعتماد على OrderCreatedEto.'
+      },
+      {
+        severity: 'متوسط',
+        title: 'تجاوز مخزن الحالة في Angular Signals',
+        location: 'apps/admin/src/app/stock/stock.component.ts:112',
+        detail: 'المكون يستدعي HttpClient مباشرة متجاوزاً StockSignalStore.',
+        fix: 'انقل الاستدعاء إلى StockSignalStore للحفاظ على تزامن الواجهة.'
+      }
+    ];
+
+    const HOTSPOTS = [
+      { file: 'services/orders-abp/src/OrderAppService.cs', touches: 7, cov: '82%', note: 'عدّله الوكيل 7 مرات في آخر 5 جلسات بسبب تغير قواعد الخصم.' },
+      { file: 'services/inventory-go/internal/consumer/order_handler.go', touches: 4, cov: '0% غير مختبر!', note: 'خدمة حرجة بتغطية اختبارات صفرية؛ تعديلها عالي الخطورة.' },
+      { file: 'packages/contracts-proto/orders/v2/order.proto', touches: 3, cov: '100%', note: 'عقد مشترك يمس 4 خدمات عند كل تعديل.' }
+    ];
+
+    const QA_ITEMS = [
+      { id: 'qa1', title: 'اختبار خدمة المخزون (Go) يدوياً لعدم وجود اختبارات أوتوماتيكية (0%)', tag: 'غير مختبر · حرج', done: false },
+      { id: 'qa2', title: 'التحقق من توافق حقل TotalAmount بين Next.js و ABP و Go عبر Protobuf', tag: 'تقاطع عقود', done: false },
+      { id: 'qa3', title: 'اختبار عامل الإشعارات Notify Worker عند وصول حدث LowStockEto', tag: '0% تغطية', done: false },
+      { id: 'qa4', title: 'اختبار عزل المستأجرين (Tenant Isolation) في بوابة الفواتير', tag: 'أمان', done: false }
+    ];
+
+    const SESSIONS = {
+      s18: [
+        { type: 'modified', title: 'تحديث حقل TotalAmount في order.proto:38', file: 'packages/contracts-proto/orders/v2/order.proto', desc: 'تغيير نوع المبلغ لدعم العملات المتعددة، مما أثّر على 3 خدمات.' },
+        { type: 'added', title: 'إضافة ApplyDiscountAsync() في OrderAppService.cs:178', file: 'services/orders-abp/src/OrderAppService.cs', desc: 'تطبيق الكوبونات وإطلاق OrderCreatedEto المحدث.' },
+        { type: 'added', title: 'إضافة عامل الإشعارات AlertConsumer.cs:44', file: 'services/notify-worker/src/AlertConsumer.cs', desc: 'مستمع جديد لحدث LowStockEto (غير مغطى باختبارات بعد).' },
+        { type: 'modified', title: 'تحديث قفل Redis في order_handler.go:67', file: 'services/inventory-go/internal/consumer/order_handler.go', desc: 'معالجة التزامن في خدمة Go.' },
+        { type: 'deleted', title: 'حذف LegacyVatCalculator.cs', file: 'services/orders-abp/src/LegacyVatCalculator.cs', desc: 'حُذف من الكود وأُزيل من المخزن التراكمي تلقائياً.' }
+      ],
+      s17: [
+        { type: 'modified', title: 'تحسين عزل المستأجرين في PermissionChecker.cs:54', file: 'services/identity-abp/src/PermissionChecker.cs', desc: 'إضافة التحقق الصارم من TenantId.' }
+      ]
+    };
+
+    let state = {
+      lang: 'ar',
+      role: 'pm',
+      tab: 'map',
+      zoom: 'contexts',
+      selectedId: 'contracts',
+      simulateImpact: false,
+      filter: 'all',
+      search: '',
+      session: 's18',
+      exportMode: 'md',
+      qaDone: {}
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      setTimeout(() => t.classList.add('opacity-0'), 2500);
+    }
+
+    function getImpactedIds(startId) {
+      const impacted = new Set();
+      const queue = [startId];
+      while (queue.length) {
+        const curr = queue.shift();
+        EDGES.forEach(e => {
+          if (e.from === curr && !impacted.has(e.to)) {
+            impacted.add(e.to);
+            queue.push(e.to);
+          }
+        });
+      }
+      return impacted;
+    }
+
+    function applyLanguage() {
+      const t = I18N[state.lang];
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+      document.getElementById('ui-title').textContent = t.title;
+      document.getElementById('ui-badge-hook').textContent = t.badgeHook;
+      document.getElementById('ui-subtitle').textContent = t.subtitle;
+      document.getElementById('tab-lbl-map').textContent = t.tabMap;
+      document.getElementById('tab-lbl-radar').textContent = t.tabRadar;
+      document.getElementById('tab-lbl-features').textContent = t.tabFeatures;
+      document.getElementById('tab-lbl-delta').textContent = t.tabDelta;
+      document.getElementById('tab-lbl-export').textContent = t.tabExport;
+      document.getElementById('kpi-1-lbl').textContent = t.kpi1;
+      document.getElementById('kpi-1-sub').textContent = t.kpi1s;
+      document.getElementById('kpi-2-lbl').textContent = t.kpi2;
+      document.getElementById('kpi-2-sub').textContent = t.kpi2s;
+      document.getElementById('kpi-3-lbl').textContent = t.kpi3;
+      document.getElementById('kpi-4-lbl').textContent = t.kpi4;
+      document.getElementById('kpi-4-sub').textContent = t.kpi4s;
+      document.getElementById('qa-bar-title').textContent = t.qaTitle;
+      document.getElementById('btn-sim-lbl').textContent = t.simBtn;
+
+      document.querySelectorAll('.role-btn').forEach(b => {
+        b.textContent = t[b.dataset.role];
+      });
+      renderGraph();
+      renderInspector();
+      renderFeatures();
+      renderExport();
+    }
+
+    function runImpactQuery(queryText) {
+      const q = (queryText || '').toLowerCase();
+      const box = document.getElementById('impact-answer-box');
+      box.classList.remove('hidden');
+
+      if (q.includes('untested') || q.includes('غير مختبر') || q.includes('اختبار')) {
+        state.selectedId = 'inventory';
+        state.simulateImpact = true;
+        box.innerHTML = '<strong>تحليل الخريطة الفوري (310 توكن):</strong> يوجد خدمتان حرجتان بتغطية اختبارات <strong>0%</strong>: <span class="font-mono-code">services/inventory-go</span> (معدّلة بالجلسة #18) و <span class="font-mono-code">services/notify-worker</span>. تم تحديد المسار باللون الأحمر على الخريطة.';
+      } else if (q.includes('kafka') || q.includes('event') || q.includes('خفي')) {
+        state.zoom = 'invisible';
+        state.simulateImpact = false;
+        box.innerHTML = '<strong>الروابط الخفية (340 توكن):</strong> تم رصد 3 أحداث Kafka متقاطعة: <span class="font-mono-code">OrderCreatedEto</span> (يربط ABP Orders مع Go Inventory و .NET Billing)، و <span class="font-mono-code">LowStockEto</span>، و <span class="font-mono-code">InvoicePaidEto</span>.';
+      } else {
+        state.selectedId = 'contracts';
+        state.simulateImpact = true;
+        box.innerHTML = '<strong>تأثير تعديل TotalAmount (380 توكن):</strong> هذا الحقل معرف في <span class="font-mono-code">order.proto:38</span>؛ تعديله يمتد فوراً إلى <strong>4 خدمات</strong>: <span class="font-mono-code">orders-abp</span>، <span class="font-mono-code">billing-dotnet</span>، وخدمة <span class="font-mono-code">inventory-go</span> (غير المختبرة 0%!) ثم <span class="font-mono-code">notify-worker</span>.';
+      }
+      renderGraph();
+      renderInspector();
+    }
+
+    function renderGraph() {
+      const svgEdges = document.getElementById('svg-edges');
+      const svgNodes = document.getElementById('svg-nodes');
+      const selected = state.selectedId;
+      const impacted = state.simulateImpact ? getImpactedIds(selected) : new Set();
+      const t = I18N[state.lang];
+
+      const subtitleEl = document.getElementById('zoom-subtitle');
+      subtitleEl.textContent = state.zoom === 'contexts' ? t.zoomCtx : state.zoom === 'e2e' ? t.zoomE2e : t.zoomInv;
+
+      svgEdges.innerHTML = EDGES.map(edge => {
+        const fromNode = NODES.find(n => n.id === edge.from);
+        const toNode = NODES.find(n => n.id === edge.to);
+        const x1 = fromNode.x, y1 = fromNode.y, x2 = toNode.x, y2 = toNode.y;
+        const dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy);
+        const padStart = 70, padEnd = 74;
+        const sx = x1 + (dx / dist) * padStart, sy = y1 + (dy / dist) * (padStart * 0.55);
+        const ex = x2 - (dx / dist) * padEnd, ey = y2 - (dy / dist) * (padEnd * 0.55);
+
+        const isImpactedEdge = state.simulateImpact && (edge.from === selected || impacted.has(edge.from)) && impacted.has(edge.to);
+        const isConnected = edge.from === selected || edge.to === selected;
+        const isEvent = edge.kind === 'event';
+
+        let stroke = isEvent ? '#d97706' : '#cbd5e1';
+        let width = isEvent ? '2' : '1.6';
+        let marker = isEvent ? 'url(#arrow-event)' : 'url(#arrow-default)';
+        let dash = isEvent ? '5 4' : 'none';
+        let opacity = '0.75';
+
+        if (state.zoom === 'e2e') {
+          opacity = edge.e2e ? '1' : '0.16';
+          if (edge.e2e) { stroke = '#4f46e5'; width = '2.5'; marker = 'url(#arrow-active)'; }
+        } else if (state.zoom === 'invisible') {
+          opacity = isEvent ? '1' : '0.15';
+          if (isEvent) { stroke = '#d97706'; width = '2.6'; }
+        } else if (isConnected) {
+          stroke = isEvent ? '#d97706' : '#4f46e5';
+          width = '2.4';
+          marker = isEvent ? 'url(#arrow-event)' : 'url(#arrow-active)';
+          opacity = '1';
+        }
+
+        if (isImpactedEdge) {
+          stroke = '#e11d48';
+          width = '2.8';
+          marker = 'url(#arrow-impact)';
+          opacity = '1';
+        }
+
+        const mx = (sx + ex) / 2, my = (sy + ey) / 2;
+        return `
+          <g class="edge-line" style="opacity:${opacity}">
+            <line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}" marker-end="${marker}" />
+            <rect x="${mx - 42}" y="${my - 10}" width="84" height="20" rx="10" fill="#ffffff" stroke="${stroke}" stroke-width="1"/>
+            <text x="${mx}" y="${my + 1}" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="600" fill="#334155">${edge.label}</text>
+          </g>
+        `;
+      }).join('');
+
+      svgNodes.innerHTML = NODES.map(node => {
+        const isSelected = node.id === selected;
+        const isImpacted = impacted.has(node.id);
+        const title = state.lang === 'ar' ? node.titleAr : node.titleEn;
+        let fill = '#ffffff', stroke = '#cbd5e1', strokeW = '1.5';
+        let covColor = node.coverage === 0 ? '#e11d48' : (node.coverage >= 80 ? '#10b981' : '#f59e0b');
+
+        if (isSelected) { fill = '#eef2ff'; stroke = '#4f46e5'; strokeW = '2.5'; }
+        else if (isImpacted) { fill = '#fff1f2'; stroke = '#e11d48'; strokeW = '2.2'; }
+
+        const w = 148, h = 76, rx = node.x - w / 2, ry = node.y - h / 2;
+        const dimOpacity = (state.zoom === 'e2e' && node.id === 'admin') ? '0.3' : '1';
+        const covLabel = node.coverage === 0 ? (state.lang === 'ar' ? '0% غير مختبر' : '0% Untested') : `${node.coverage}% Tests`;
+
+        return `
+          <g class="node-card" data-node-id="${node.id}" style="opacity:${dimOpacity}">
+            ${isImpacted ? `<rect x="${rx - 4}" y="${ry - 4}" width="${w + 8}" height="${h + 8}" rx="18" fill="none" stroke="#e11d48" class="pulse-ring"/>` : ''}
+            <rect x="${rx}" y="${ry}" width="${w}" height="${h}" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" />
+            <circle cx="${rx + w - 13}" cy="${ry + 15}" r="4.5" fill="${covColor}" />
+            <text x="${node.x}" y="${ry + 22}" text-anchor="middle" dominant-baseline="central" font-size="12.5" font-weight="700" fill="#0f172a">${title}</text>
+            <text x="${node.x}" y="${ry + 43}" text-anchor="middle" dominant-baseline="central" font-size="10" font-family="JetBrains Mono, monospace" fill="#475569">${node.subtitle}</text>
+            <text x="${rx + 12}" y="${ry + 62}" text-anchor="start" font-size="9.5" font-weight="700" fill="${covColor}">${covLabel}</text>
+          </g>
+        `;
+      }).join('');
+
+      document.querySelectorAll('[data-node-id]').forEach(el => {
+        el.addEventListener('click', () => {
+          state.selectedId = el.dataset.nodeId;
+          renderGraph();
+          renderInspector();
+        });
+      });
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById('inspector-panel');
+      const node = NODES.find(n => n.id === state.selectedId) || NODES[2];
+      const impacted = getImpactedIds(node.id);
+      const impactedNodes = Array.from(impacted).map(id => NODES.find(n => n.id === id)).filter(Boolean);
+      const untestedImpacted = impactedNodes.filter(n => n.coverage === 0);
+
+      const title = state.lang === 'ar' ? node.titleAr : node.titleEn;
+      let roleTitle = state.lang === 'ar' ? 'ملخص مدير المشروع' : 'PM Summary';
+      let roleBody = state.lang === 'ar' ? node.pmSummary : node.pmSummaryEn;
+      let roleBg = 'bg-indigo-50/70 border-indigo-200 text-indigo-950';
+
+      if (state.role === 'qa') {
+        roleTitle = state.lang === 'ar' ? 'تركيز المختبر (QA)' : 'QA Focus';
+        roleBody = node.qaNotes;
+        roleBg = 'bg-amber-50/70 border-amber-200 text-amber-950';
+      } else if (state.role === 'dev') {
+        roleTitle = state.lang === 'ar' ? 'تفاصيل المبرمج' : 'Developer Notes';
+        roleBody = node.devNotes;
+        roleBg = 'bg-slate-100 border-slate-300 text-slate-900';
+      }
+
+      const covBadge = node.coverage === 0
+        ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">0% غير مختبر</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">${node.coverage}% اختبارات</span>`;
+
+      panel.innerHTML = `
+        <div class="border-b border-slate-100 pb-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h3 class="text-base font-bold text-slate-900">${title}</h3>
+            ${covBadge}
+          </div>
+          <div class="flex items-center justify-between gap-2 mt-1.5">
+            <span class="text-[11px] font-mono-code text-slate-500 truncate">${node.file}:${node.line}</span>
+            <button type="button" id="btn-open-ide" class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">VS Code &nearr;</button>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl border ${roleBg}">
+          <p class="text-xs font-bold mb-1">${roleTitle}</p>
+          <p class="text-xs leading-relaxed">${roleBody}</p>
+        </div>
+
+        <div>
+          <p class="text-xs font-bold text-slate-700 mb-1">التوقيع الفعلي (Signature):</p>
+          <div class="p-2 rounded-lg bg-slate-900 text-emerald-300 text-[11px] font-mono-code overflow-x-auto">${node.signature}</div>
+        </div>
+
+        <div>
+          <p class="text-xs font-bold text-slate-700 mb-1.5">الروابط الخفية (Kafka / gRPC / REST):</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${node.events.map(ev => `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-mono-code">${ev}</span>`).join('')}
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-bold text-rose-900">نطاق التأثير (Blast Radius)</span>
+            <span class="text-xs font-semibold text-rose-700">${impactedNodes.length} خدمات · ${untestedImpacted.length} غير مختبرة</span>
+          </div>
+          <p class="text-xs text-rose-800 leading-relaxed">
+            ${impactedNodes.length ? impactedNodes.map(n => (state.lang === 'ar' ? n.titleAr : n.titleEn) + (n.coverage === 0 ? ' (0%!)' : '')).join('، ') : 'نقطة طرفية.'}
+          </p>
+        </div>
+
+        <div class="mt-auto pt-2 flex items-center justify-between text-xs border-t border-slate-100">
+          <button type="button" id="btn-view-slice" class="text-indigo-600 font-semibold hover:underline">سياق الوكيل (480 توكن)</button>
+          ${node.hasDrift ? '<button type="button" id="btn-jump-radar" class="text-rose-600 font-semibold hover:underline">تنبيه انحراف &larr;</button>' : ''}
+        </div>
+      `;
+
+      document.getElementById('btn-open-ide').addEventListener('click', () => {
+        showToast(`vscode://file/${node.file}:${node.line}`);
+      });
+      document.getElementById('btn-view-slice').addEventListener('click', () => {
+        state.exportMode = 'slice';
+        syncExportButtons();
+        renderExport();
+        switchTab('markdown');
+      });
+      const radarBtn = document.getElementById('btn-jump-radar');
+      if (radarBtn) radarBtn.addEventListener('click', () => switchTab('radar'));
+    }
+
+    function renderRadar() {
+      document.getElementById('drift-list').innerHTML = DRIFT_ALERTS.map(d => `
+        <div class="p-3.5 rounded-xl bg-rose-50/60 border border-rose-200 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-rose-900">${d.title}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-200/70 text-rose-900">${d.severity}</span>
+          </div>
+          <p class="text-xs font-mono-code text-rose-700">${d.location}</p>
+          <p class="text-xs text-slate-700">${d.detail}</p>
+          <p class="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200">الحل: ${d.fix}</p>
+        </div>
+      `).join('');
+
+      document.getElementById('hotspot-list').innerHTML = HOTSPOTS.map(h => `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3">
+          <div class="space-y-1">
+            <p class="text-xs font-mono-code font-bold text-slate-900">${h.file}</p>
+            <p class="text-xs text-slate-600">${h.note}</p>
+          </div>
+          <div class="text-left shrink-0">
+            <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-900 block">${h.touches} تعديلات</span>
+            <span class="text-[11px] font-bold ${h.cov.includes('0%') ? 'text-rose-600' : 'text-emerald-700'} mt-1 block">${h.cov}</span>
+          </div>
+        </div>
+      `).join('');
+
+      const qaContainer = document.getElementById('qa-checklist');
+      qaContainer.innerHTML = QA_ITEMS.map(item => {
+        const checked = !!state.qaDone[item.id];
+        return `
+          <label class="p-3.5 rounded-xl border ${checked ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200'} flex items-start gap-3 cursor-pointer transition">
+            <input type="checkbox" data-qa-id="${item.id}" ${checked ? 'checked' : ''} class="mt-1 w-4 h-4 accent-indigo-600 rounded">
+            <div class="flex-1">
+              <p class="text-xs font-bold ${checked ? 'line-through text-slate-500' : 'text-slate-900'}">${item.title}</p>
+              <span class="inline-block mt-1 px-2 py-0.5 rounded text-[11px] font-medium bg-white border border-slate-200 text-slate-600">${item.tag}</span>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      const doneCount = QA_ITEMS.filter(i => state.qaDone[i.id]).length;
+      document.getElementById('qa-progress').textContent = `${doneCount} / ${QA_ITEMS.length} مكتمل`;
+
+      document.querySelectorAll('[data-qa-id]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          state.qaDone[cb.dataset.qaId] = cb.checked;
+          renderRadar();
+        });
+      });
+    }
+
+    function renderFeatures() {
+      const grid = document.getElementById('features-grid');
+      const q = state.search.trim().toLowerCase();
+      const filtered = NODES.filter(n => {
+        const matchesFilter = state.filter === 'all'
+          || (state.filter === 'changed' && (n.status === 'added' || n.status === 'modified'))
+          || (state.filter === 'untested' && n.coverage === 0)
+          || (state.filter === 'drift' && n.hasDrift);
+        const matchesSearch = !q
+          || n.titleAr.toLowerCase().includes(q)
+          || n.titleEn.toLowerCase().includes(q)
+          || n.framework.toLowerCase().includes(q)
+          || n.file.toLowerCase().includes(q)
+          || n.signature.toLowerCase().includes(q);
+        return matchesFilter && matchesSearch;
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">لا توجد نتائج مطابقة.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(n => {
+        const title = state.lang === 'ar' ? n.titleAr : n.titleEn;
+        const desc = state.role === 'qa' ? n.qaNotes : state.role === 'dev' ? n.devNotes : (state.lang === 'ar' ? n.pmSummary : n.pmSummaryEn);
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-3 hover:border-indigo-300 transition">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-base font-bold text-slate-900">${title}</h3>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 text-indigo-700">${n.framework}</span>
+                </div>
+                <p class="text-xs font-mono-code text-slate-500 mt-0.5">${n.file}:${n.line}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold ${n.coverage === 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700'}">${n.coverage}% Tests</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">${desc}</p>
+            <div class="p-2 rounded-lg bg-slate-900 text-emerald-300 text-[11px] font-mono-code overflow-x-auto">${n.signature}</div>
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+              <span class="text-xs text-slate-500 font-mono-code">${n.events[0] || ''}</span>
+              <button type="button" data-jump="${n.id}" class="text-xs font-semibold text-indigo-600 hover:underline">افتح على الخريطة &larr;</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('[data-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedId = btn.dataset.jump;
+          switchTab('map');
+          renderGraph();
+          renderInspector();
+        });
+      });
+    }
+
+    function renderDelta() {
+      const list = document.getElementById('delta-list');
+      const items = SESSIONS[state.session] || [];
+      list.innerHTML = items.map(item => {
+        const badge = item.type === 'added'
+          ? { text: '+ إضافة', cls: 'bg-emerald-100 text-emerald-800' }
+          : item.type === 'modified'
+          ? { text: '~ تعديل', cls: 'bg-amber-100 text-amber-800' }
+          : { text: '- حذف', cls: 'bg-rose-100 text-rose-800' };
+        return `
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-xs font-bold ${badge.cls}">${badge.text}</span>
+                <h3 class="text-sm font-bold text-slate-900">${item.title}</h3>
+              </div>
+              <p class="text-xs text-slate-600">${item.desc}</p>
+            </div>
+            <span class="text-xs font-mono-code text-slate-500 bg-white px-2.5 py-1 rounded-lg border border-slate-200">${item.file}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function generateMarkdown() {
+      if (state.lang === 'en') {
+        return `# Code Atlas Pro — Monorepo Report (Session #18)
+
+> Scope: 8 Microservices (ABP .NET 9, Go gRPC, Next.js 15, Angular 19) · 1,140 Files
+> Delta Analysis: Scanned 6 changed files only (97% token savings)
+
+## 1. Blast Radius & Coverage Alerts
+- **Contract Change:** \`order.proto:38\` (\`TotalAmount\`) impacts **4 services**.
+- **Untested Critical Path:** \`services/inventory-go\` (**0% test coverage**) and \`services/notify-worker\` (**0% coverage**).
+- **Architectural Drift:** \`OrderAppService.cs:160\` directly injects \`InventoryDbContext\`.
+
+## 2. Cross-Service Architecture (Mermaid)
+\`\`\`mermaid
+graph LR
+  Storefront[Next.js Storefront] -->|OpenAPI| Contracts[Protobuf v2]
+  Contracts --> Orders[ABP Orders]
+  Orders -.->|Kafka: OrderCreatedEto| Inventory[Go Inventory 0% Tests]
+  Orders -.->|Kafka: OrderCreatedEto| Billing[.NET Billing 91%]
+  Inventory -.->|Kafka: LowStockEto| Notify[Notify Worker 0%]
+\`\`\``;
+      }
+      return `# خريطة الكود الحية (Code Atlas Pro) - الجلسة #18
+
+> المونوريبو: 8 خدمات (ABP .NET 9، Go gRPC، Next.js 15، Angular 19) · 1,140 ملفاً
+> التحديث: Delta Only (فحص 6 ملفات متغيرة فقط — توفير 97% من التوكنز)
+
+## 1. تنبيهات التأثير وتغطية الاختبارات
+- **تعديل العقد:** \`order.proto:38\` (\`TotalAmount\`) يؤثر على **4 خدمات**.
+- **مسار حرج غير مختبر:** \`services/inventory-go\` (**0% تغطية**) و \`services/notify-worker\` (**0% تغطية**).
+- **انحراف معماري:** \`OrderAppService.cs:160\` يحقن \`InventoryDbContext\` مباشرة.
+
+## 2. مخطط الخدمات والروابط الخفية (Mermaid)
+\`\`\`mermaid
+graph LR
+  Storefront[متجر Next.js] -->|OpenAPI| Contracts[عقود Protobuf v2]
+  Contracts --> Orders[ABP الطلبات]
+  Orders -.->|Kafka: OrderCreatedEto| Inventory[Go المخزون 0% اختبارات]
+  Orders -.->|Kafka: OrderCreatedEto| Billing[.NET الفوترة 91%]
+  Inventory -.->|Kafka: LowStockEto| Notify[الإشعارات 0%]
+\`\`\``;
+    }
+
+    function generateContextSlice() {
+      const node = NODES.find(n => n.id === state.selectedId) || NODES[2];
+      return JSON.stringify({
+        schema: 'code-atlas/slice-v2',
+        lang: state.lang,
+        token_budget: '~480 tokens (97% saved vs 1,140 files)',
+        target: { id: node.id, file: `${node.file}:${node.line}`, signature: node.signature, test_coverage: `${node.coverage}%` },
+        contracts_not_to_break: node.events,
+        blast_radius: Array.from(getImpactedIds(node.id)),
+        untested_dependents: Array.from(getImpactedIds(node.id)).filter(id => (NODES.find(n => n.id === id)?.coverage || 0) === 0)
+      }, null, 2);
+    }
+
+    function generatePrComment() {
+      return `### Code Atlas PR #412 Summary (Auto-generated by Git Hook)
+| Metric | Value |
+| :--- | :--- |
+| **Changed Files** | 6 / 1,140 (Delta Hash Verified) |
+| **Blast Radius** | 4 Services (\`orders-abp\`, \`inventory-go\`, \`billing-dotnet\`, \`notify-worker\`) |
+| **Untested Impacted** | \`services/inventory-go\` (0%), \`services/notify-worker\` (0%) |
+| **Drift Warning** | \`OrderAppService.cs:160\` injects \`InventoryDbContext\` directly |`;
+    }
+
+    function renderExport() {
+      const pre = document.getElementById('md-preview');
+      const desc = document.getElementById('export-desc');
+      if (state.exportMode === 'md') {
+        desc.textContent = 'ملف CODE_ATLAS.md الجاهز للحفظ في المستودع باللغة المختارة (AR/EN).';
+        pre.textContent = generateMarkdown();
+      } else if (state.exportMode === 'slice') {
+        desc.textContent = 'شريحة السياق (~480 توكن) التي يقرؤها وكيل البرمجة قبل التعديل ليعرف العقود والخدمات غير المختبرة.';
+        pre.textContent = generateContextSlice();
+      } else {
+        desc.textContent = 'التعليق التلقائي الذي يضيفه Git Hook على كل Pull Request لتسريع مراجعة الفريق.';
+        pre.textContent = generatePrComment();
+      }
+    }
+
+    function syncExportButtons() {
+      document.querySelectorAll('.export-mode-btn').forEach(b => {
+        const active = b.dataset.export === state.exportMode;
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('text-indigo-700', active);
+        b.classList.toggle('shadow-sm', active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+    }
+
+    function switchTab(tabName) {
+      state.tab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + tabName).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const active = b.dataset.tab === tabName;
+        b.classList.toggle('border-indigo-600', active);
+        b.classList.toggle('text-indigo-600', active);
+        b.classList.toggle('border-transparent', !active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.lang = btn.dataset.lang;
+        document.querySelectorAll('.lang-btn').forEach(b => {
+          const active = b.dataset.lang === state.lang;
+          b.classList.toggle('bg-white', active);
+          b.classList.toggle('text-indigo-700', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('text-slate-600', !active);
+        });
+        applyLanguage();
+      });
+    });
+
+    document.querySelectorAll('.role-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.role = btn.dataset.role;
+        document.querySelectorAll('.role-btn').forEach(b => {
+          const active = b.dataset.role === state.role;
+          b.classList.toggle('bg-white', active);
+          b.classList.toggle('text-indigo-700', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('text-slate-600', !active);
+        });
+        renderInspector();
+        renderFeatures();
+      });
+    });
+
+    document.querySelectorAll('.zoom-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.zoom = btn.dataset.zoom;
+        document.querySelectorAll('.zoom-btn').forEach(b => {
+          const active = b.dataset.zoom === state.zoom;
+          b.classList.toggle('bg-white', active);
+          b.classList.toggle('text-indigo-700', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('text-slate-600', !active);
+        });
+        renderGraph();
+      });
+    });
+
+    document.getElementById('btn-simulate').addEventListener('click', () => {
+      state.simulateImpact = !state.simulateImpact;
+      const btn = document.getElementById('btn-simulate');
+      btn.classList.toggle('bg-rose-600', state.simulateImpact);
+      btn.classList.toggle('text-white', state.simulateImpact);
+      btn.classList.toggle('bg-rose-50', !state.simulateImpact);
+      btn.classList.toggle('text-rose-700', !state.simulateImpact);
+      renderGraph();
+      renderInspector();
+    });
+
+    document.getElementById('btn-reset-graph').addEventListener('click', () => {
+      state.selectedId = 'contracts';
+      state.zoom = 'contexts';
+      state.simulateImpact = false;
+      document.getElementById('impact-answer-box').classList.add('hidden');
+      const btn = document.getElementById('btn-simulate');
+      btn.classList.remove('bg-rose-600', 'text-white');
+      btn.classList.add('bg-rose-50', 'text-rose-700');
+      renderGraph();
+      renderInspector();
+    });
+
+    document.getElementById('btn-ask-impact').addEventListener('click', () => {
+      runImpactQuery(document.getElementById('impact-query-input').value);
+    });
+    document.querySelectorAll('.preset-q').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('impact-query-input').value = btn.textContent;
+        runImpactQuery(btn.dataset.preset);
+      });
+    });
+
+    document.getElementById('feature-search').addEventListener('input', e => {
+      state.search = e.target.value;
+      renderFeatures();
+    });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          const active = b.dataset.filter === state.filter;
+          b.classList.toggle('bg-indigo-600', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('bg-slate-100', !active);
+          b.classList.toggle('text-slate-700', !active);
+        });
+        renderFeatures();
+      });
+    });
+
+    document.querySelectorAll('.session-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.session = btn.dataset.session;
+        document.querySelectorAll('.session-btn').forEach(b => {
+          const active = b.dataset.session === state.session;
+          b.classList.toggle('bg-indigo-600', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('bg-slate-100', !active);
+          b.classList.toggle('text-slate-700', !active);
+        });
+        renderDelta();
+      });
+    });
+
+    document.querySelectorAll('.export-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.exportMode = btn.dataset.export;
+        syncExportButtons();
+        renderExport();
+      });
+    });
+
+    document.getElementById('btn-copy-md').addEventListener('click', () => {
+      const text = state.exportMode === 'md' ? generateMarkdown() : state.exportMode === 'slice' ? generateContextSlice() : generatePrComment();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('تم النسخ بنجاح')).catch(() => fallbackCopy(text));
+      } else { fallbackCopy(text); }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('تم النسخ بنجاح'); } catch (e) { showToast('تعذر النسخ'); }
+      document.body.removeChild(ta);
+    }
+
+    document.getElementById('btn-download-md').addEventListener('click', () => {
+      const isMd = state.exportMode === 'md';
+      const content = isMd ? generateMarkdown() : state.exportMode === 'slice' ? generateContextSlice() : generatePrComment();
+      const filename = isMd ? 'CODE_ATLAS.md' : state.exportMode === 'slice' ? 'context-slice.json' : 'PR_COMMENT.md';
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('تم تنزيل ' + filename);
+    });
+
+    // --- Init ---
+    applyLanguage();
+    renderRadar();
+    renderDelta();
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

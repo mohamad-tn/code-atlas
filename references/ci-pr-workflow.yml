@@ -1,0 +1,33 @@
+name: Code Atlas PR Impact Report
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  code-atlas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Code Atlas Delta Scan
+        run: |
+          python3 .claude/skills/code-atlas/scripts/scan_delta.py --root . --output-pr pr_comment.md
+
+      - name: Post Blast Radius Comment on PR
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: code-atlas-impact
+          path: pr_comment.md
