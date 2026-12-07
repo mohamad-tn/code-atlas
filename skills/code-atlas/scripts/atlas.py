@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""Code Atlas: incremental, dependency-aware codebase map for AI coding agents.
+
+Zero dependencies (Python 3.9+). Commands:
+  scan    update .code-atlas/graph.json incrementally and write delta-pending.json
+  impact  list files (and tests) affected by changing a file
+  slice   print a compact context slice for one file
+  render  write CODE_ATLAS.md and .code-atlas/atlas.html from the graph
+The Node.js twin (atlas.mjs) implements the same commands and the same graph format.
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+VERSION = "1.0.0"
+SCHEMA = "3.0.0"
+MAX_BYTES = 1_000_000
+IGNORE_DIRS = {".git", ".code-atlas", "node_modules", "bin", "obj", "dist", "build", "out", "target",
+               ".next", ".nuxt", ".angular", ".turbo", ".svelte-kit", "__pycache__", ".venv", "venv",
+               "env", "coverage", "vendor", ".gradle", ".idea", ".vs", ".vscode"}
+LANGS = {".py": "python", ".ts": "ts", ".tsx": "ts", ".mts": "ts", ".cts": "ts", ".js": "js",
+         ".jsx": "js", ".mjs": "js", ".cjs": "js", ".cs": "csharp", ".go": "go", ".proto": "proto"}
+JS_EXTS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]
+ID = r"[A-Za-z_$][A-Za-z0-9_$]*"
+TEST_RE = re.compile(r"(^|/)(tests?|__tests__|specs?)/|[._-](test|spec)s?\.[A-Za-z]+$|(^|/)test_[^/]*\.py$|Tests?\.cs$")
+SERVER_ONLY = {"fs", "node:fs", "fs/promises", "node:fs/promises", "child_process", "node:child_process",
+               "server-only", "@prisma/client", "prisma", "drizzle-orm", "pg", "mysql2", "mongoose"}
+
+RX = {
+    "python": {
+        "sym": [(re.compile(r"^(\s*)(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)"), "function"),
+                (re.compile(r"^(\s*)class\s+([A-Za-z_][A-Za-z0-9_]*)"), "class")],
+        "imp": [re.compile(r"^\s*from\s+(\.*[A-Za-z0-9_.]*)\s+import\b"),
+                re.compile(r"^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*)")],
+    },
+    "js": {
+        "sym": [(re.compile(r"^()\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(" + ID + ")"), "function"),
+                (re.compile(r"^()\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(" + ID + ")"), "class"),
+                (re.compile(r"^()\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum)\s+(" + ID + ")"), "type"),
+                (re.compile(r"^()\s*(?:export\s+)?(?:const|let)\s+(" + ID + r")\s*(?::[^=]+)?=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*(?::[^=]+)?=>|" + ID + r"\s*=>)"), "function")],
+        "imp": [re.compile(r"""\bfrom\s+['"]([^'"]+)['"]"""), re.compile(r"""^\s*import\s+['"]([^'"]+)['"]"""),
+                re.compile(r"""\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)""")],
+    },
+    "csharp": {
+        "sym": [(re.compile(r"^()\s*(?:(?:public|private|protected|internal|static|sealed|abstract|partial|readonly|file)\s+)*(?:class|interface|record|struct|enum)\s+([A-Za-z_][A-Za-z0-9_]*)"), "class"),
+                (re.compile(r"^()\s*(?:(?:public|private|protected|internal|static|virtual|override|abstract|async|sealed|new|extern)\s+)+[A-Za-z_][A-Za-z0-9_<>\[\],.?\s]*?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\("), "function")],
+        "imp": [re.compile(r"^\s*(?:global\s+)?using\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*;")],
+    },
+    "go": {
+        "sym": [(re.compile(r"^()func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)"), "function"),
+                (re.compile(r"^()type\s+([A-Za-z_][A-Za-z0-9_]*)\s+(?:struct|interface)"), "type")],
+        "imp": [re.compile(r'^\s*import\s+(?:[A-Za-z_.]+\s+)?"([^"]+)"'), re.compile(r'^\s+(?:[A-Za-z_.]+\s+)?"([^"]+)"\s*$')],
+    },
+    "proto": {
+        "sym": [(re.compile(r"^()\s*(?:message|service|enum)\s+([A-Za-z_][A-Za-z0-9_]*)"), "type"),
+                (re.compile(r"^()\s*rpc\s+([A-Za-z_][A-Za-z0-9_]*)"), "function")],
+        "imp": [re.compile(r'^\s*import\s+(?:public\s+)?"([^"]+)"\s*;')],
+    },
+}
+RX["ts"] = RX["js"]
+PUB_RX = [re.compile(r"\bPublish(?:Async)?\s*\(\s*new\s+([A-Za-z_][A-Za-z0-9_]*)"),
+          re.compile(r"""\b(?:emit|publish|produce|send)\s*\(\s*['"]([A-Za-z0-9_.:/-]+)['"]"""),
+          re.compile(r'\bTopic\s*:\s*"([A-Za-z0-9_.:/-]+)"')]
+SUB_RX = [re.compile(r"\bI(?:Distributed|Local)EventHandler<\s*([A-Za-z_][A-Za-z0-9_]*)\s*>"),
+          re.compile(r"\bI(?:Notification|Request)Handler<\s*([A-Za-z_][A-Za-z0-9_]*)"),
+          re.compile(r"\bIConsumer<\s*([A-Za-z_][A-Za-z0-9_]*)\s*>"),
+          re.compile(r"""\.(?:on|subscribe|consume)\s*\(\s*['"]([A-Za-z0-9_.:/-]+)['"]""")]
+CS_TYPE_RX = re.compile(r"\b(?:class|interface|record|struct|enum)\s+([A-Za-z_][A-Za-z0-9_]*)")
+CS_NS_RX = re.compile(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)", re.M)
+WORD_RX = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def now_iso():
+    return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def is_test(rel):
+    return bool(TEST_RE.search(rel))
+
+
+def list_files(root):
+    """Code files tracked or untracked-but-not-ignored by git; plain walk outside git. Never follows symlinks."""
+    rels = None
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                             capture_output=True, check=True)
+        rels = [r for r in out.stdout.decode("utf-8", "replace").split("\0") if r]
+    except (OSError, subprocess.CalledProcessError):
+        rels = []
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if d not in IGNORE_DIRS and not os.path.islink(os.path.join(dirpath, d)))
+            for f in filenames:
+                rels.append(Path(dirpath, f).relative_to(root).as_posix())
+    files = {}
+    for rel in sorted(set(rels)):
+        parts = rel.split("/")
+        if any(p in IGNORE_DIRS for p in parts[:-1]):
+            continue
+        ext = os.path.splitext(rel)[1].lower()
+        if ext not in LANGS or rel.endswith((".min.js", ".d.ts")):
+            continue
+        p = root / rel
+        if p.is_symlink() or not p.is_file() or p.stat().st_size > MAX_BYTES:
+            continue
+        files[rel] = p
+    return files
+
+
+def detect_framework(rel, lang, text, imports):
+    if lang == "csharp":
+        if "Volo.Abp" in text or any(i.startswith("Volo.Abp") for i in imports):
+            return "abp"
+        return "aspnet" if "Microsoft.AspNetCore" in text else "dotnet"
+    if lang in ("ts", "js"):
+        if any(i.startswith("@angular/") for i in imports):
+            return "angular"
+        if any(i == "next" or i.startswith("next/") for i in imports) or re.search(r"""^\s*['"]use (client|server)['"]""", text, re.M):
+            return "nextjs"
+        if any(i in ("react", "react-dom") for i in imports):
+            return "react"
+        if any(i in ("express", "fastify", "@nestjs/core", "@nestjs/common") for i in imports):
+            return "node-server"
+    return lang
+
+
+def parse_file(rel, text):
+    lang = LANGS[os.path.splitext(rel)[1].lower()]
+    rx = RX[lang]
+    symbols, imports, pubs, subs = [], [], set(), set()
+    for no, line in enumerate(text.split("\n"), 1):
+        line = line.rstrip("\r")
+        for pat, kind in rx["sym"]:
+            m = pat.match(line)
+            if m:
+                k = "method" if kind == "function" and lang == "python" and m.group(1) else kind
+                symbols.append({"name": m.group(2), "kind": k, "line": no})
+                break
+        for pat in rx["imp"]:
+            m = pat.search(line)
+            if m and m.group(1) not in imports:
+                imports.append(m.group(1))
+        for pat in PUB_RX:
+            for m in pat.finditer(line):
+                pubs.add(m.group(1))
+        for pat in SUB_RX:
+            for m in pat.finditer(line):
+                subs.add(m.group(1))
+    framework = detect_framework(rel, lang, text, imports)
+    node = {"lang": lang, "framework": framework, "test": is_test(rel), "symbols": symbols,
+            "imports": sorted(imports), "publishes": sorted(pubs), "consumes": sorted(subs - pubs)}
+    if lang == "csharp":
+        node["namespaces"] = sorted(set(CS_NS_RX.findall(text)))
+        node["types"] = sorted(set(CS_TYPE_RX.findall(text)))
+        node["words"] = sorted(set(WORD_RX.findall(text)))
+    node["drift"] = drift_rules(rel, framework, text, imports)
+    return node
+
+
+def drift_rules(rel, framework, text, imports):
+    out = []
+    head = text[:400]
+    if re.search(r"""^\s*['"]use client['"]""", head, re.M):
+        bad = sorted(i for i in imports if i in SERVER_ONLY)
+        if bad:
+            out.append("client-imports-server-only: " + ", ".join(bad))
+    if framework == "angular" and rel.endswith(".component.ts") and re.search(r"\bHttpClient\b", text):
+        out.append("component-uses-httpclient: move HTTP calls to a service or store")
+    if framework in ("abp", "aspnet", "dotnet"):
+        name = rel.rsplit("/", 1)[-1]
+        if re.search(r"(AppService|Controller)\.cs$", name) and re.search(r"\b\w*DbContext\b\s+\w+\s*[;,)=]", text):
+            out.append("layer-bypass: AppService/Controller depends on DbContext directly; use a repository or domain service")
+    return out
+
+
+def strip_json_comments(s):
+    s = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*[\s\S]*?\*/', lambda m: m.group(1) or "", s)
+    return re.sub(r",(\s*[}\]])", r"\1", s)
+
+
+def load_aliases(root):
+    aliases = []
+    for name in ("tsconfig.json", "jsconfig.json"):
+        p = root / name
+        if not p.is_file():
+            continue
+        try:
+            opts = json.loads(strip_json_comments(p.read_text("utf-8"))).get("compilerOptions", {})
+        except (ValueError, OSError):
+            continue
+        base = (opts.get("baseUrl") or ".").strip("./") if opts.get("baseUrl") not in (None, ".", "./") else ""
+        for pat, targets in sorted((opts.get("paths") or {}).items()):
+            if targets:
+                prefix = pat[:-1] if pat.endswith("*") else pat
+                tgt = targets[0][:-1] if targets[0].endswith("*") else targets[0]
+                tgt = tgt[2:] if tgt.startswith("./") else tgt
+                aliases.append((prefix, (base + "/" + tgt) if base else tgt))
+        break
+    return aliases
+
+
+def go_module(root):
+    p = root / "go.mod"
+    if p.is_file():
+        m = re.search(r"^module\s+(\S+)", p.read_text("utf-8", "replace"), re.M)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def norm(path):
+    out = []
+    for part in path.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not out:
+                return None
+            out.pop()
+        else:
+            out.append(part)
+    return "/".join(out)
+
+
+def resolve_js(base, files):
+    if base is None:
+        return None
+    stem = re.sub(r"\.(js|jsx|mjs|cjs)$", "", base)
+    cands = [base] + [stem + e for e in JS_EXTS] + [base + "/index" + e for e in JS_EXTS]
+    return next((c for c in cands if c in files), None)
+
+
+def build_edges(files, nodes, root):
+    aliases = load_aliases(root)
+    gomod = go_module(root)
+    go_dirs = {}
+    for rel, n in nodes.items():
+        if n["lang"] == "go" and not rel.endswith("_test.go"):
+            go_dirs.setdefault(rel.rsplit("/", 1)[0] if "/" in rel else "", []).append(rel)
+    cs_types = {}
+    for rel, n in nodes.items():
+        for t in n.get("types", []):
+            if len(t) >= 4:
+                cs_types.setdefault(t, set()).add(rel)
+    edges = set()
+    for rel, n in nodes.items():
+        d = rel.rsplit("/", 1)[0] if "/" in rel else ""
+        lang = n["lang"]
+        for imp in n["imports"]:
+            targets = []
+            if lang in ("ts", "js"):
+                if imp.startswith("."):
+                    targets = [resolve_js(norm(d + "/" + imp), files)]
+                else:
+                    for prefix, tgt in aliases:
+                        if imp.startswith(prefix) and prefix:
+                            targets = [resolve_js(norm(tgt + imp[len(prefix):]), files)]
+                            break
+            elif lang == "python":
+                if imp.startswith("."):
+                    dots = len(imp) - len(imp.lstrip("."))
+                    base = d.split("/") if d else []
+                    base = base[:len(base) - (dots - 1)] if dots > 1 else base
+                    mod = "/".join(base + [p for p in imp.lstrip(".").split(".") if p])
+                    cands = [mod + ".py", mod + "/__init__.py"]
+                else:
+                    mod = imp.replace(".", "/")
+                    cands = [mod + ".py", mod + "/__init__.py", "src/" + mod + ".py", "src/" + mod + "/__init__.py"]
+                targets = [next((c for c in cands if c in files), None)]
+            elif lang == "go" and gomod and (imp == gomod or imp.startswith(gomod + "/")):
+                targets = go_dirs.get(imp[len(gomod):].strip("/"), [])
+            elif lang == "proto":
+                targets = [c for c in (norm(imp), norm(d + "/" + imp)) if c in files][:1]
+            for t in targets:
+                if t and t != rel:
+                    edges.add((rel, t, "import", ""))
+        if lang == "csharp":
+            for w in n.get("words", []):
+                for t in cs_types.get(w, ()):
+                    if t != rel and w not in n.get("types", []):
+                        edges.add((rel, t, "ref", ""))
+    producers = {}
+    for rel, n in nodes.items():
+        for e in n["publishes"]:
+            producers.setdefault(e, []).append(rel)
+    for rel, n in nodes.items():
+        for e in n["consumes"]:
+            for p in producers.get(e, []):
+                if p != rel:
+                    edges.add((p, rel, "event", e))
+    return [{"from": a, "to": b, "kind": k, "label": l} for a, b, k, l in sorted(edges)]
+
+
+def atlas_dir(root):
+    d = root / ".code-atlas"
+    d.mkdir(exist_ok=True)
+    gi = d / ".gitignore"
+    if not gi.exists():
+        gi.write_text("# Generated by code-atlas. Delete this file to commit the atlas.\n*\n", "utf-8")
+    return d
+
+
+def load_graph(root):
+    p = root / ".code-atlas" / "graph.json"
+    if p.is_file():
+        try:
+            g = json.loads(p.read_text("utf-8"))
+            if g.get("schema_version") == SCHEMA:
+                return g
+        except ValueError:
+            pass
+    return {"schema_version": SCHEMA, "tool": "code-atlas " + VERSION, "updated_at": "", "stats": {},
+            "files": {}, "edges": [], "sessions": []}
+
+
+def git_changed(root, since):
+    out = subprocess.run(["git", "-C", str(root), "diff", "--name-only", "--no-renames", since + "...HEAD"],
+                         capture_output=True, check=True)
+    return sorted({r for r in out.stdout.decode("utf-8", "replace").splitlines() if r})
+
+
+def reverse_index(graph):
+    rev = {}
+    for e in graph["edges"]:
+        rev.setdefault(e["to"], []).append(e)
+    return rev
+
+
+def impact_of(graph, targets, depth=3):
+    rev = reverse_index(graph)
+    seen = {t: 0 for t in targets}
+    frontier = list(targets)
+    for level in range(1, depth + 1):
+        nxt = []
+        for t in frontier:
+            for e in rev.get(t, []):
+                if e["from"] not in seen:
+                    seen[e["from"]] = level
+                    nxt.append(e["from"])
+        frontier = nxt
+    impacted = sorted((f for f in seen if f not in targets), key=lambda f: (seen[f], f))
+    files = graph["files"]
+    tests = [f for f in impacted if files.get(f, {}).get("test")] + [t for t in targets if files.get(t, {}).get("test")]
+    untested = [t for t in targets if t in files and not files[t].get("test")
+                and not any(files.get(f, {}).get("test") for f in impacted_of_one(rev, t, depth))]
+    return {"targets": list(targets), "impacted": [{"file": f, "distance": seen[f]} for f in impacted if not files.get(f, {}).get("test")],
+            "tests": sorted(set(tests)), "untested_targets": untested}
+
+
+def impacted_of_one(rev, t, depth):
+    seen, frontier = {t}, [t]
+    for _ in range(depth):
+        frontier = [e["from"] for x in frontier for e in rev.get(x, []) if e["from"] not in seen]
+        seen.update(frontier)
+    return seen - {t}
+
+
+def cmd_scan(root, args):
+    d = atlas_dir(root)
+    graph = load_graph(root)
+    old = graph["files"]
+    current = list_files(root)
+    added, modified, deleted = [], [], sorted(r for r in old if r not in current)
+    nodes = {}
+    for rel, p in current.items():
+        data = p.read_bytes()
+        h = hashlib.sha256(data).hexdigest()
+        prev = old.get(rel)
+        if prev and prev.get("sha256") == h:
+            nodes[rel] = prev
+            continue
+        node = {"sha256": h, "size": len(data)}
+        node.update(parse_file(rel, data.decode("utf-8", "replace")))
+        node["churn"] = (prev.get("churn", 0) + 1) if prev else 1
+        node["notes"] = prev.get("notes", {}) if prev else {}
+        nodes[rel] = node
+        (modified if prev else added).append(rel)
+    graph["files"] = nodes
+    graph["edges"] = build_edges(current, nodes, root)
+    graph["tool"] = "code-atlas " + VERSION
+    graph["updated_at"] = now_iso()
+    graph["stats"] = {"files": len(nodes), "edges": len(graph["edges"]), "reparsed": len(added) + len(modified),
+                      "added": len(added), "modified": len(modified), "deleted": len(deleted)}
+    if added or modified or deleted:
+        graph["sessions"] = (graph.get("sessions", []) + [{"at": graph["updated_at"], "added": added,
+                                                            "modified": modified, "deleted": deleted}])[-20:]
+    changed = git_changed(root, args.since) if args.since else added + modified
+    changed_code = [c for c in changed if c in nodes]
+    imp = impact_of(graph, changed_code, args.depth)
+    delta = {"since": args.since or "last-scan", "changed": changed_code,
+             "deleted": deleted if not args.since else [c for c in changed if c not in nodes and c in old],
+             "files": {f: public_node(nodes[f]) for f in changed_code}, "impact": imp}
+    write_json(d / "graph.json", graph)
+    write_json(d / "delta-pending.json", delta)
+    if args.pr_summary:
+        Path(args.pr_summary).write_text(pr_markdown(graph, delta), "utf-8")
+    if not args.quiet:
+        s = graph["stats"]
+        print("[code-atlas] files={files} edges={edges} reparsed={reparsed} added={added} modified={modified} deleted={deleted}".format(**s))
+    return 0
+
+
+def public_node(n):
+    return {k: v for k, v in n.items() if k not in ("words", "sha256")}
+
+
+def write_json(p, obj):
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    os.replace(tmp, p)
+
+
+def md_code(s):
+    return "`" + s.replace("`", "'") + "`"
+
+
+def pr_markdown(graph, delta):
+    imp = delta["impact"]
+    L = ["<!-- code-atlas -->", "### Code Atlas impact report", "",
+         "Changed code files: **%d** · impacted files: **%d** · tests to run: **%d**" % (
+             len(delta["changed"]), len(imp["impacted"]), len(imp["tests"])), ""]
+    if imp["impacted"]:
+        L += ["<details><summary>Impacted files (reverse dependencies)</summary>", ""]
+        L += ["- %s (distance %d)" % (md_code(i["file"]), i["distance"]) for i in imp["impacted"][:100]]
+        L += ["", "</details>", ""]
+    if imp["tests"]:
+        L += ["**Tests to run:**", ""] + ["- " + md_code(t) for t in imp["tests"][:50]] + [""]
+    if imp["untested_targets"]:
+        L += ["**Changed files with no test reaching them:**", ""] + ["- " + md_code(t) for t in imp["untested_targets"][:50]] + [""]
+    drift = [(f, w) for f in delta["changed"] for w in graph["files"][f].get("drift", [])]
+    if drift:
+        L += ["**Architecture drift:**", ""] + ["- %s: %s" % (md_code(f), w) for f, w in drift] + [""]
+    L.append("<sub>Static analysis by code-atlas %s; edges are best-effort (imports, C# type references, events).</sub>" % VERSION)
+    return "\n".join(L) + "\n"
+
+
+def cmd_impact(root, args):
+    graph = need_graph(root)
+    t = norm_target(graph, args.target)
+    res = impact_of(graph, [t], args.depth)
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print("Impact of %s (depth %d): %d files, %d tests" % (t, args.depth, len(res["impacted"]), len(res["tests"])))
+        for i in res["impacted"]:
+            print("  [%d] %s" % (i["distance"], i["file"]))
+        for x in res["tests"]:
+            print("  [test] " + x)
+        if res["untested_targets"]:
+            print("  WARNING: no test reaches this file")
+    return 0
+
+
+def cmd_slice(root, args):
+    graph = need_graph(root)
+    t = norm_target(graph, args.target)
+    n = graph["files"][t]
+    deps = sorted({e["to"] for e in graph["edges"] if e["from"] == t})
+    users = sorted({e["from"] for e in graph["edges"] if e["to"] == t})
+    imp = impact_of(graph, [t], args.depth)
+    out = {"file": t, "lang": n["lang"], "framework": n["framework"], "symbols": n["symbols"][:40],
+           "depends_on": deps[:30], "used_by": users[:30], "publishes": n["publishes"], "consumes": n["consumes"],
+           "tests": imp["tests"][:20], "impacted_count": len(imp["impacted"]), "drift": n["drift"], "notes": n.get("notes", {})}
+    write_json(atlas_dir(root) / "context-slice.json", out)
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0
+
+
+def need_graph(root):
+    g = load_graph(root)
+    if not g["files"]:
+        sys.exit("code-atlas: no graph yet; run 'scan' first")
+    return g
+
+
+def norm_target(graph, target):
+    t = target.replace("\\", "/")
+    t = t[2:] if t.startswith("./") else t
+    if t in graph["files"]:
+        return t
+    hits = [f for f in graph["files"] if f.endswith("/" + t) or f.rsplit("/", 1)[-1] == t]
+    if len(hits) == 1:
+        return hits[0]
+    sys.exit("code-atlas: %s not found in graph%s" % (target, (" (ambiguous: " + ", ".join(hits[:5]) + ")") if hits else ""))
+
+
+def context_of(rel):
+    parts = rel.split("/")
+    if len(parts) > 2 and parts[0] in ("apps", "packages", "services", "libs", "modules", "src", "cmd", "internal"):
+        return parts[0] + "/" + parts[1]
+    return parts[0] if len(parts) > 1 else "(root)"
+
+
+T = {"en": {"title": "Code Atlas", "gen": "Generated by code-atlas %s on %s. Facts are deterministic; summaries are written by the agent.",
+            "stats": "Overview", "files": "Code files", "edges": "Dependency edges", "ctx": "Contexts and their dependencies",
+            "hot": "Hotspots (most depended-on files)", "dependents": "dependents", "drift": "Architecture drift",
+            "none": "None detected.", "last": "Last change set", "added": "Added", "modified": "Modified", "deleted": "Deleted",
+            "events": "Event links", "notes": "Feature notes"},
+     "ar": {"title": "أطلس الكود", "gen": "أُنشئ بواسطة code-atlas %s في %s. الحقائق حتمية، والملخصات يكتبها الوكيل.",
+            "stats": "نظرة عامة", "files": "ملفات الكود", "edges": "روابط الاعتماد", "ctx": "السياقات والاعتماد بينها",
+            "hot": "النقاط الساخنة (أكثر الملفات اعتماداً عليها)", "dependents": "معتمدون", "drift": "انحراف المعمارية",
+            "none": "لا يوجد.", "last": "آخر مجموعة تغييرات", "added": "مضاف", "modified": "معدّل", "deleted": "محذوف",
+            "events": "روابط الأحداث", "notes": "ملاحظات الميزات"}}
+
+
+def cmd_render(root, args):
+    graph = need_graph(root)
+    t = T[args.lang]
+    files, edges = graph["files"], graph["edges"]
+    ctx_edges = {}
+    for e in edges:
+        a, b = context_of(e["from"]), context_of(e["to"])
+        if a != b:
+            ctx_edges[(a, b)] = ctx_edges.get((a, b), 0) + 1
+    ids = {c: "c%d" % i for i, c in enumerate(sorted({context_of(f) for f in files}))}
+    indeg = {}
+    for e in edges:
+        indeg[e["to"]] = indeg.get(e["to"], 0) + 1
+    L = ["# " + t["title"], "", "> " + t["gen"] % (VERSION, graph["updated_at"]), "", "## " + t["stats"], "",
+         "- %s: %d" % (t["files"], len(files)), "- %s: %d" % (t["edges"], len(edges)), "", "## " + t["ctx"], "", "```mermaid", "graph LR"]
+    for c, i in ids.items():
+        L.append('  %s["%s"]' % (i, c.replace('"', "'")))
+    for (a, b), n in sorted(ctx_edges.items(), key=lambda x: -x[1])[:60]:
+        L.append("  %s -->|%d| %s" % (ids[a], n, ids[b]))
+    L += ["```", "", "## " + t["hot"], ""]
+    L += ["- %s — %d %s" % (md_code(f), n, t["dependents"]) for f, n in sorted(indeg.items(), key=lambda x: (-x[1], x[0]))[:15]] or [t["none"]]
+    ev = [e for e in edges if e["kind"] == "event"]
+    if ev:
+        L += ["", "## " + t["events"], ""] + ["- %s → %s (%s)" % (md_code(e["from"]), md_code(e["to"]), e["label"]) for e in ev[:50]]
+    L += ["", "## " + t["drift"], ""]
+    L += ["- %s: %s" % (md_code(f), w) for f in sorted(files) for w in files[f].get("drift", [])] or [t["none"]]
+    if graph.get("sessions"):
+        s = graph["sessions"][-1]
+        L += ["", "## %s (%s)" % (t["last"], s["at"]), ""]
+        for k in ("added", "modified", "deleted"):
+            if s[k]:
+                L.append("- %s: %s" % (t[k], ", ".join(md_code(x) for x in s[k][:30])))
+    noted = [(f, files[f]["notes"]) for f in sorted(files) if files[f].get("notes")]
+    if noted:
+        L += ["", "## " + t["notes"], ""] + ["- %s: %s" % (md_code(f), n.get(args.lang) or n.get("en") or "") for f, n in noted]
+    out_md = root / args.out
+    out_md.write_text("\n".join(L) + "\n", "utf-8")
+    tpl = (Path(__file__).resolve().parent.parent / "assets" / "atlas-viewer.html").read_text("utf-8")
+    data = {"lang": args.lang, "graph": {k: graph[k] for k in ("tool", "updated_at", "stats", "edges", "sessions")},
+            "files": {f: public_node(n) for f, n in files.items()}}
+    blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    (atlas_dir(root) / "atlas.html").write_text(tpl.replace("/*__ATLAS_DATA__*/null", blob), "utf-8")
+    print("[code-atlas] wrote %s and .code-atlas/atlas.html" % args.out)
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="atlas.py", description="Code Atlas " + VERSION)
+    ap.add_argument("--version", action="version", version=VERSION)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("scan", help="incremental scan")
+    s.add_argument("--since", default="", help="git ref; report impact of changes since REF...HEAD (PR mode)")
+    s.add_argument("--pr-summary", default="", help="write a Markdown impact report to this path")
+    s.add_argument("--quiet", action="store_true")
+    for name in ("impact", "slice"):
+        p = sub.add_parser(name)
+        p.add_argument("target", help="file path (or unique file name) in the graph")
+        p.add_argument("--json", action="store_true")
+    r = sub.add_parser("render", help="write CODE_ATLAS.md and .code-atlas/atlas.html")
+    r.add_argument("--lang", choices=("en", "ar"), default="en")
+    r.add_argument("--out", default="CODE_ATLAS.md")
+    for p in (s, sub.choices["impact"], sub.choices["slice"], r):
+        p.add_argument("--root", default=".")
+        p.add_argument("--depth", type=int, default=3)
+    args = ap.parse_args(argv)
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        sys.exit("code-atlas: root is not a directory: %s" % root)
+    return {"scan": cmd_scan, "impact": cmd_impact, "slice": cmd_slice, "render": cmd_render}[args.cmd](root, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
