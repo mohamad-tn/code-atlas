@@ -28,5 +28,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --title "Code Atlas $GITHUB_REF_NAME" --notes "$notes" --verify-tag
           # Moving major tag so `uses: mohamad-tn/code-atlas@v1` tracks latest 1.x
           major="${GITHUB_REF_NAME%%.*}"
-          git tag -f "$major" "$GITHUB_SHA"
+          git -c core.editor=true tag -a -f "$major" -m "Track latest ${major#.}.x" "$GITHUB_SHA"
           git push -f origin "refs/tags/$major"
