@@ -6,102 +6,325 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Code Atlas</title>
 <style>
-:root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--text:#e6e8ee;--muted:#9aa3b2;--accent:#c5a059;--warn:#e5a50a;--bad:#e06c75;--ok:#7ec699}
-@media (prefers-color-scheme:light){:root{--bg:#f7f5f0;--panel:#fff;--line:#e2ddd2;--text:#1d1f24;--muted:#5b6270;--accent:#8a6a2a;--warn:#9a6700;--bad:#b42318;--ok:#1a7f37}}
+:root{--bg:#0b0d12;--panel:#141820;--panel2:#1a1f2a;--line:#2a3140;--text:#e8eaef;--muted:#9aa3b2;--accent:#c5a059;--warn:#e5a50a;--bad:#e06c75;--ok:#7ec699;--info:#6cb6ff;--pm:#a78bfa;--qa:#34d399;--dev:#60a5fa}
+@media (prefers-color-scheme:light){:root{--bg:#f4f1ea;--panel:#fff;--panel2:#faf8f4;--line:#e2ddd2;--text:#1d1f24;--muted:#5b6270;--accent:#8a6a2a;--warn:#9a6700;--bad:#b42318;--ok:#1a7f37;--info:#0969da;--pm:#7c3aed;--qa:#059669;--dev:#2563eb}}
 *{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--text)}
-header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-h1{font-size:18px;margin:0;color:var(--accent)}h2{font-size:16px;word-break:break-all}.muted{color:var(--muted)}.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
-a{color:var(--accent)}main{display:grid;grid-template-columns:minmax(260px,340px) 1fr;min-height:calc(100vh - 56px)}
-aside{border-inline-end:1px solid var(--line);padding:12px;overflow:auto;max-height:calc(100vh - 56px)}
-section{padding:16px;overflow:auto;max-height:calc(100vh - 56px)}
-input,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
-button{cursor:pointer}button:focus-visible,input:focus-visible,li:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--panel);position:sticky;top:0;z-index:5}
+h1{font-size:17px;margin:0;color:var(--accent)}h2{font-size:15px;margin:0 0 8px;word-break:break-all}h3{margin:0 0 8px;font-size:13px}
+.muted{color:var(--muted)}.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;direction:ltr;unicode-bidi:isolate}
+a{color:var(--accent)}button,input,.seg{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}.seg{display:inline-flex;padding:3px;gap:2px;background:var(--panel2)}
+.seg button{border:0;background:transparent;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600}
+.seg button.on{background:var(--panel);box-shadow:0 0 0 1px var(--line)}.seg button:focus-visible,button:focus-visible,input:focus-visible,li:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs{display:flex;gap:2px;padding:0 14px;border-bottom:1px solid var(--line);overflow:auto;background:var(--panel)}
+.tabs button{border:0;border-radius:0;background:transparent;border-bottom:2px solid transparent;padding:10px 12px;white-space:nowrap;font-weight:600;font-size:13px;color:var(--muted)}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+main{display:grid;grid-template-columns:minmax(240px,300px) 1fr;min-height:calc(100vh - 96px)}
+aside{border-inline-end:1px solid var(--line);padding:10px;overflow:auto;max-height:calc(100vh - 96px);background:var(--panel)}
+section#view{padding:14px;overflow:auto;max-height:calc(100vh - 96px)}
 input[type=search]{width:100%;margin-bottom:8px}ul{list-style:none;margin:0;padding:0}
-.ctx{margin:8px 0 2px;font-weight:600;color:var(--muted);font-size:12px}
-li.f{padding:3px 6px;border-radius:6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-li.f:hover,li.f.sel{background:var(--panel)}.pill{display:inline-block;padding:0 8px;border-radius:999px;border:1px solid var(--line);font-size:12px;margin-inline-end:4px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.ctx{margin:10px 0 2px;font-weight:700;color:var(--muted);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+li.f{padding:4px 6px;border-radius:6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li.f:hover,li.f.sel{background:var(--panel2)}.pill{display:inline-block;padding:0 8px;border-radius:999px;border:1px solid var(--line);font-size:11px;margin:0 4px 4px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:22px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
-.card h3{margin:0 0 8px;font-size:14px}.warn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--ok)}.d1{color:var(--bad)}.d2{color:var(--warn)}
-@media (max-width:760px){main{grid-template-columns:1fr}aside{max-height:40vh;border:0;border-bottom:1px solid var(--line)}}
+.warn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--ok)}.d1{color:var(--bad)}.d2{color:var(--warn)}.hi{color:var(--bad)}.med{color:var(--warn)}.lo{color:var(--ok)}
+.role-pm .for-qa,.role-pm .for-dev,.role-qa .for-pm,.role-qa .for-dev,.role-dev .for-pm,.role-qa .dev-only,.role-pm .dev-only{display:none}
+.role-pm .for-pm,.role-qa .for-qa,.role-dev .for-dev{display:block}
+svg.map{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+svg.map .n{cursor:pointer}svg.map .n:hover rect{stroke:var(--accent)}svg.map text{fill:var(--text);font:600 12px system-ui}svg.map .sub{fill:var(--muted);font:11px system-ui}
+svg.map line{stroke:var(--line);stroke-width:1.5}svg.map line.hit{stroke:var(--bad);stroke-width:2.5}
+.banner{background:linear-gradient(90deg,rgba(197,160,89,.15),transparent);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+pre.export{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:280px;overflow:auto}
+@media (max-width:860px){main{grid-template-columns:1fr}aside{max-height:36vh;border:0;border-bottom:1px solid var(--line)}}
 </style>
 </head>
-<body>
+<body class="role-dev">
 <header>
   <h1 id="t-title">Code Atlas</h1>
   <span class="muted" id="meta"></span>
   <span style="flex:1"></span>
-  <button id="lang" type="button" aria-label="Switch language / تبديل اللغة">العربية</button>
+  <div class="seg" role="group" aria-label="Language">
+    <button type="button" id="lang-en" data-lang="en">EN</button>
+    <button type="button" id="lang-ar" data-lang="ar">عربي</button>
+  </div>
+  <div class="seg" role="group" aria-label="Role">
+    <button type="button" id="role-pm" data-role="pm"></button>
+    <button type="button" id="role-qa" data-role="qa"></button>
+    <button type="button" id="role-dev" data-role="dev"></button>
+  </div>
 </header>
+<nav class="tabs" role="tablist">
+  <button type="button" data-tab="map" class="on" id="tab-map"></button>
+  <button type="button" data-tab="radar" id="tab-radar"></button>
+  <button type="button" data-tab="delta" id="tab-delta"></button>
+  <button type="button" data-tab="export" id="tab-export"></button>
+</nav>
 <main>
-  <aside><input type="search" id="q" aria-label="Filter files"><ul id="tree"></ul></aside>
+  <aside>
+    <input type="search" id="q" aria-label="Filter files">
+    <ul id="tree"></ul>
+  </aside>
   <section id="view" aria-live="polite"></section>
 </main>
 <script>
 "use strict";
-const DATA = {"lang": "en", "graph": {"tool": "code-atlas 1.0.0", "updated_at": "2026-12-07T14:43:21Z", "stats": {"files": 18, "edges": 12, "reparsed": 18, "added": 18, "modified": 0, "deleted": 0}, "edges": [{"from": "api/Inventory/StockHandler.cs", "to": "api/Orders/Contracts.cs", "kind": "ref", "label": ""}, {"from": "api/Orders/OrderAppService.cs", "to": "api/Inventory/StockHandler.cs", "kind": "event", "label": "OrderCreatedEto"}, {"from": "api/Orders/OrderAppService.cs", "to": "api/Orders/Contracts.cs", "kind": "ref", "label": ""}, {"from": "proto/orders.proto", "to": "proto/common.proto", "kind": "import", "label": ""}, {"from": "py/pkg/pricing.py", "to": "py/pkg/util.py", "kind": "import", "label": ""}, {"from": "py/tests/test_pricing.py", "to": "py/pkg/pricing.py", "kind": "import", "label": ""}, {"from": "svc/cmd/main.go", "to": "svc/inventory/store.go", "kind": "import", "label": ""}, {"from": "web/app/checkout/page.tsx", "to": "web/lib/cart.ts", "kind": "import", "label": ""}, {"from": "web/lib/cart.ts", "to": "web/lib/format.ts", "kind": "import", "label": ""}, {"from": "web/lib/pay.js", "to": "web/lib/bus.js", "kind": "event", "label": "order.paid"}, {"from": "web/lib/pay.js", "to": "web/lib/bus.js", "kind": "import", "label": ""}, {"from": "web/tests/cart.test.ts", "to": "web/lib/cart.ts", "kind": "import", "label": ""}], "sessions": [{"at": "2026-12-07T14:43:21Z", "added": ["admin/src/app/stock.component.ts", "api/Inventory/StockHandler.cs", "api/Orders/Contracts.cs", "api/Orders/OrderAppService.cs", "proto/common.proto", "proto/orders.proto", "py/pkg/__init__.py", "py/pkg/pricing.py", "py/pkg/util.py", "py/tests/test_pricing.py", "svc/cmd/main.go", "svc/inventory/store.go", "web/app/checkout/page.tsx", "web/lib/bus.js", "web/lib/cart.ts", "web/lib/format.ts", "web/lib/pay.js", "web/tests/cart.test.ts"], "modified": [], "deleted": []}]}, "files": {"admin/src/app/stock.component.ts": {"size": 205, "lang": "ts", "framework": "angular", "test": false, "symbols": [{"name": "StockComponent", "kind": "class", "line": 4}], "imports": ["@angular/common/http", "@angular/core"], "publishes": [], "consumes": [], "drift": ["component-uses-httpclient: move HTTP calls to a service or store"], "churn": 1, "notes": {}}, "api/Inventory/StockHandler.cs": {"size": 175, "lang": "csharp", "framework": "dotnet", "test": false, "symbols": [{"name": "StockHandler", "kind": "class", "line": 2}, {"name": "HandleEventAsync", "kind": "function", "line": 4}], "imports": [], "publishes": [], "consumes": ["OrderCreatedEto"], "namespaces": ["Shop.Inventory"], "types": ["StockHandler"], "drift": [], "churn": 1, "notes": {}}, "api/Orders/Contracts.cs": {"size": 115, "lang": "csharp", "framework": "dotnet", "test": false, "symbols": [{"name": "OrderInput", "kind": "class", "line": 2}, {"name": "OrderCreatedEto", "kind": "class", "line": 3}, {"name": "ShopDbContext", "kind": "class", "line": 4}], "imports": [], "publishes": [], "consumes": [], "namespaces": ["Shop.Orders"], "types": ["OrderCreatedEto", "OrderInput", "ShopDbContext"], "drift": [], "churn": 1, "notes": {}}, "api/Orders/OrderAppService.cs": {"size": 274, "lang": "csharp", "framework": "abp", "test": false, "symbols": [{"name": "OrderAppService", "kind": "class", "line": 3}, {"name": "CreateAsync", "kind": "function", "line": 6}], "imports": ["Volo.Abp.Application.Services"], "publishes": ["OrderCreatedEto"], "consumes": [], "namespaces": ["Shop.Orders"], "types": ["OrderAppService"], "drift": ["layer-bypass: AppService/Controller depends on DbContext directly; use a repository or domain service"], "churn": 1, "notes": {}}, "proto/common.proto": {"size": 49, "lang": "proto", "framework": "proto", "test": false, "symbols": [{"name": "Req", "kind": "type", "line": 2}, {"name": "Res", "kind": "type", "line": 3}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "proto/orders.proto": {"size": 99, "lang": "proto", "framework": "proto", "test": false, "symbols": [{"name": "Orders", "kind": "type", "line": 3}], "imports": ["proto/common.proto"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/pkg/__init__.py": {"size": 0, "lang": "python", "framework": "python", "test": false, "symbols": [], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/pkg/pricing.py": {"size": 87, "lang": "python", "framework": "python", "test": false, "symbols": [{"name": "Pricing", "kind": "class", "line": 4}, {"name": "price", "kind": "method", "line": 5}], "imports": [".util"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/pkg/util.py": {"size": 27, "lang": "python", "framework": "python", "test": false, "symbols": [{"name": "helper", "kind": "function", "line": 1}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/tests/test_pricing.py": {"size": 89, "lang": "python", "framework": "python", "test": true, "symbols": [{"name": "test_price", "kind": "function", "line": 4}], "imports": ["py.pkg.pricing"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "svc/cmd/main.go": {"size": 119, "lang": "go", "framework": "go", "test": false, "symbols": [{"name": "main", "kind": "function", "line": 8}], "imports": ["example.com/shop/svc/inventory", "fmt"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "svc/inventory/store.go": {"size": 86, "lang": "go", "framework": "go", "test": false, "symbols": [{"name": "Store", "kind": "type", "line": 3}, {"name": "Reserve", "kind": "function", "line": 5}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/app/checkout/page.tsx": {"size": 148, "lang": "ts", "framework": "nextjs", "test": false, "symbols": [{"name": "CheckoutPage", "kind": "function", "line": 4}], "imports": ["@/lib/cart", "@prisma/client"], "publishes": [], "consumes": [], "drift": ["client-imports-server-only: @prisma/client"], "churn": 1, "notes": {}}, "web/lib/bus.js": {"size": 84, "lang": "js", "framework": "js", "test": false, "symbols": [], "imports": [], "publishes": [], "consumes": ["order.paid"], "drift": [], "churn": 1, "notes": {}}, "web/lib/cart.ts": {"size": 185, "lang": "ts", "framework": "ts", "test": false, "symbols": [{"name": "total", "kind": "function", "line": 3}, {"name": "fmt", "kind": "function", "line": 4}], "imports": ["./format"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/lib/format.ts": {"size": 103, "lang": "ts", "framework": "ts", "test": false, "symbols": [{"name": "format", "kind": "function", "line": 1}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/lib/pay.js": {"size": 58, "lang": "js", "framework": "js", "test": false, "symbols": [], "imports": ["./bus"], "publishes": ["order.paid"], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/tests/cart.test.ts": {"size": 86, "lang": "ts", "framework": "ts", "test": true, "symbols": [], "imports": ["../lib/cart"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}}};
+const DATA = {"lang": "en", "graph": {"tool": "code-atlas 1.1.0", "updated_at": "2026-12-07T15:18:10Z", "stats": {"files": 18, "edges": 12, "reparsed": 18, "added": 18, "modified": 0, "deleted": 0}, "edges": [{"from": "api/Inventory/StockHandler.cs", "to": "api/Orders/Contracts.cs", "kind": "ref", "label": ""}, {"from": "api/Orders/OrderAppService.cs", "to": "api/Inventory/StockHandler.cs", "kind": "event", "label": "OrderCreatedEto"}, {"from": "api/Orders/OrderAppService.cs", "to": "api/Orders/Contracts.cs", "kind": "ref", "label": ""}, {"from": "proto/orders.proto", "to": "proto/common.proto", "kind": "import", "label": ""}, {"from": "py/pkg/pricing.py", "to": "py/pkg/util.py", "kind": "import", "label": ""}, {"from": "py/tests/test_pricing.py", "to": "py/pkg/pricing.py", "kind": "import", "label": ""}, {"from": "svc/cmd/main.go", "to": "svc/inventory/store.go", "kind": "import", "label": ""}, {"from": "web/app/checkout/page.tsx", "to": "web/lib/cart.ts", "kind": "import", "label": ""}, {"from": "web/lib/cart.ts", "to": "web/lib/format.ts", "kind": "import", "label": ""}, {"from": "web/lib/pay.js", "to": "web/lib/bus.js", "kind": "event", "label": "order.paid"}, {"from": "web/lib/pay.js", "to": "web/lib/bus.js", "kind": "import", "label": ""}, {"from": "web/tests/cart.test.ts", "to": "web/lib/cart.ts", "kind": "import", "label": ""}], "sessions": [{"at": "2026-12-07T15:18:10Z", "added": ["admin/src/app/stock.component.ts", "api/Inventory/StockHandler.cs", "api/Orders/Contracts.cs", "api/Orders/OrderAppService.cs", "proto/common.proto", "proto/orders.proto", "py/pkg/__init__.py", "py/pkg/pricing.py", "py/pkg/util.py", "py/tests/test_pricing.py", "svc/cmd/main.go", "svc/inventory/store.go", "web/app/checkout/page.tsx", "web/lib/bus.js", "web/lib/cart.ts", "web/lib/format.ts", "web/lib/pay.js", "web/tests/cart.test.ts"], "modified": [], "deleted": []}]}, "files": {"admin/src/app/stock.component.ts": {"size": 205, "lang": "ts", "framework": "angular", "test": false, "symbols": [{"name": "StockComponent", "kind": "class", "line": 4}], "imports": ["@angular/common/http", "@angular/core"], "publishes": [], "consumes": [], "drift": ["component-uses-httpclient: move HTTP calls to a service or store"], "churn": 1, "notes": {}}, "api/Inventory/StockHandler.cs": {"size": 175, "lang": "csharp", "framework": "dotnet", "test": false, "symbols": [{"name": "StockHandler", "kind": "class", "line": 2}, {"name": "HandleEventAsync", "kind": "function", "line": 4}], "imports": [], "publishes": [], "consumes": ["OrderCreatedEto"], "namespaces": ["Shop.Inventory"], "types": ["StockHandler"], "drift": [], "churn": 1, "notes": {}}, "api/Orders/Contracts.cs": {"size": 115, "lang": "csharp", "framework": "dotnet", "test": false, "symbols": [{"name": "OrderInput", "kind": "class", "line": 2}, {"name": "OrderCreatedEto", "kind": "class", "line": 3}, {"name": "ShopDbContext", "kind": "class", "line": 4}], "imports": [], "publishes": [], "consumes": [], "namespaces": ["Shop.Orders"], "types": ["OrderCreatedEto", "OrderInput", "ShopDbContext"], "drift": [], "churn": 1, "notes": {}}, "api/Orders/OrderAppService.cs": {"size": 274, "lang": "csharp", "framework": "abp", "test": false, "symbols": [{"name": "OrderAppService", "kind": "class", "line": 3}, {"name": "CreateAsync", "kind": "function", "line": 6}], "imports": ["Volo.Abp.Application.Services"], "publishes": ["OrderCreatedEto"], "consumes": [], "namespaces": ["Shop.Orders"], "types": ["OrderAppService"], "drift": ["layer-bypass: AppService/Controller depends on DbContext directly; use a repository or domain service"], "churn": 1, "notes": {}}, "proto/common.proto": {"size": 49, "lang": "proto", "framework": "proto", "test": false, "symbols": [{"name": "Req", "kind": "type", "line": 2}, {"name": "Res", "kind": "type", "line": 3}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "proto/orders.proto": {"size": 99, "lang": "proto", "framework": "proto", "test": false, "symbols": [{"name": "Orders", "kind": "type", "line": 3}], "imports": ["proto/common.proto"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/pkg/__init__.py": {"size": 0, "lang": "python", "framework": "python", "test": false, "symbols": [], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/pkg/pricing.py": {"size": 87, "lang": "python", "framework": "python", "test": false, "symbols": [{"name": "Pricing", "kind": "class", "line": 4}, {"name": "price", "kind": "method", "line": 5}], "imports": [".util"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/pkg/util.py": {"size": 27, "lang": "python", "framework": "python", "test": false, "symbols": [{"name": "helper", "kind": "function", "line": 1}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "py/tests/test_pricing.py": {"size": 89, "lang": "python", "framework": "python", "test": true, "symbols": [{"name": "test_price", "kind": "function", "line": 4}], "imports": ["py.pkg.pricing"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "svc/cmd/main.go": {"size": 119, "lang": "go", "framework": "go", "test": false, "symbols": [{"name": "main", "kind": "function", "line": 8}], "imports": ["example.com/shop/svc/inventory", "fmt"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "svc/inventory/store.go": {"size": 86, "lang": "go", "framework": "go", "test": false, "symbols": [{"name": "Store", "kind": "type", "line": 3}, {"name": "Reserve", "kind": "function", "line": 5}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/app/checkout/page.tsx": {"size": 148, "lang": "ts", "framework": "nextjs", "test": false, "symbols": [{"name": "CheckoutPage", "kind": "function", "line": 4}], "imports": ["@/lib/cart", "@prisma/client"], "publishes": [], "consumes": [], "drift": ["client-imports-server-only: @prisma/client"], "churn": 1, "notes": {}}, "web/lib/bus.js": {"size": 84, "lang": "js", "framework": "js", "test": false, "symbols": [], "imports": [], "publishes": [], "consumes": ["order.paid"], "drift": [], "churn": 1, "notes": {}}, "web/lib/cart.ts": {"size": 185, "lang": "ts", "framework": "ts", "test": false, "symbols": [{"name": "total", "kind": "function", "line": 3}, {"name": "fmt", "kind": "function", "line": 4}], "imports": ["./format"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/lib/format.ts": {"size": 103, "lang": "ts", "framework": "ts", "test": false, "symbols": [{"name": "format", "kind": "function", "line": 1}], "imports": [], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/lib/pay.js": {"size": 58, "lang": "js", "framework": "js", "test": false, "symbols": [], "imports": ["./bus"], "publishes": ["order.paid"], "consumes": [], "drift": [], "churn": 1, "notes": {}}, "web/tests/cart.test.ts": {"size": 86, "lang": "ts", "framework": "ts", "test": true, "symbols": [], "imports": ["../lib/cart"], "publishes": [], "consumes": [], "drift": [], "churn": 1, "notes": {}}}, "risk": [{"file": "api/Orders/Contracts.cs", "score": 23, "level": "low", "impacted": 2, "churn_90d": 1, "tested": false}, {"file": "api/Inventory/StockHandler.cs", "score": 22, "level": "low", "impacted": 1, "churn_90d": 1, "tested": false}, {"file": "proto/common.proto", "score": 22, "level": "low", "impacted": 1, "churn_90d": 1, "tested": false}, {"file": "svc/inventory/store.go", "score": 22, "level": "low", "impacted": 1, "churn_90d": 1, "tested": false}, {"file": "web/lib/bus.js", "score": 22, "level": "low", "impacted": 1, "churn_90d": 1, "tested": false}, {"file": "admin/src/app/stock.component.ts", "score": 21, "level": "low", "impacted": 0, "churn_90d": 1, "tested": false}, {"file": "api/Orders/OrderAppService.cs", "score": 21, "level": "low", "impacted": 0, "churn_90d": 1, "tested": false}, {"file": "proto/orders.proto", "score": 21, "level": "low", "impacted": 0, "churn_90d": 1, "tested": false}, {"file": "py/pkg/__init__.py", "score": 21, "level": "low", "impacted": 0, "churn_90d": 1, "tested": false}, {"file": "svc/cmd/main.go", "score": 21, "level": "low", "impacted": 0, "churn_90d": 1, "tested": false}, {"file": "web/app/checkout/page.tsx", "score": 21, "level": "low", "impacted": 0, "churn_90d": 1, "tested": false}, {"file": "web/lib/pay.js", "score": 21, "level": "low", "impacted": 0, "churn_90d": 1, "tested": false}, {"file": "web/lib/format.ts", "score": 3, "level": "low", "impacted": 2, "churn_90d": 1, "tested": true}, {"file": "py/pkg/util.py", "score": 2, "level": "low", "impacted": 1, "churn_90d": 1, "tested": true}, {"file": "web/lib/cart.ts", "score": 2, "level": "low", "impacted": 1, "churn_90d": 1, "tested": true}, {"file": "py/pkg/pricing.py", "score": 1, "level": "low", "impacted": 0, "churn_90d": 1, "tested": true}]};
 const I18N = {
-  en: {title:"Code Atlas",files:"Files",edges:"Edges",drift:"Drift warnings",tests:"Test files",filter:"Filter files…",
-    pick:"Pick a file to see what it depends on, who depends on it, and what breaks if it changes.",
-    deps:"Depends on",users:"Used by",impact:"Blast radius (reverse dependencies)",testsRun:"Tests to run",
-    symbols:"Symbols",events:"Events",pub:"publishes",sub:"consumes",noTest:"No test reaches this file.",none:"None",
-    driftAll:"All drift warnings",hot:"Hotspots",recent:"Last change set",notes:"Notes",updated:"updated",other:"العربية",empty:"No data. Run: atlas.py render"},
-  ar: {title:"أطلس الكود",files:"الملفات",edges:"الروابط",drift:"تحذيرات الانحراف",tests:"ملفات الاختبار",filter:"ابحث في الملفات…",
-    pick:"اختر ملفاً لترى ما يعتمد عليه، ومن يعتمد عليه، وما الذي يتأثر إذا تغيّر.",
-    deps:"يعتمد على",users:"يُستخدم في",impact:"نطاق التأثير (الاعتمادات العكسية)",testsRun:"اختبارات يجب تشغيلها",
-    symbols:"الرموز",events:"الأحداث",pub:"ينشر",sub:"يستهلك",noTest:"لا يوجد اختبار يصل إلى هذا الملف.",none:"لا يوجد",
-    driftAll:"كل تحذيرات الانحراف",hot:"النقاط الساخنة",recent:"آخر مجموعة تغييرات",notes:"ملاحظات",updated:"آخر تحديث",other:"English",empty:"لا توجد بيانات. شغّل: atlas.py render"}
+  en: {
+    title:"Code Atlas", files:"Files", edges:"Edges", contexts:"Contexts", drift:"Drift", tests:"Tests",
+    filter:"Filter files…", pick:"Pick a file or a context node to simulate blast radius. All numbers come from the scan — nothing is invented.",
+    deps:"Depends on", users:"Used by", impact:"Blast radius", testsRun:"Tests to run", symbols:"Symbols", events:"Events",
+    pub:"publishes", sub:"consumes", noTest:"No test reaches this file.", none:"None", driftAll:"Drift warnings",
+    hot:"Hotspots", recent:"Last change set", notes:"Notes", updated:"updated", empty:"No data. Run: atlas.py render",
+    map:"Map & blast radius", radar:"Risk & drift radar", delta:"Sessions", export:"Export",
+    pm:"PM", qa:"QA", dev:"Dev", simulate:"Simulating impact of", clear:"Clear simulation",
+    risk:"Risk", riskHint:"Risk = reach (≤50) + churn 90d (≤30) + untested (0|20). See risk-score.md.",
+    high:"high", medium:"medium", low:"low", untested:"Untested changes", exportMd:"Markdown slice", exportJson:"Agent context JSON",
+    mapTitle:"Context map (from real folders & edges)", noEdges:"No cross-context edges detected.",
+    pmLead:"Business view: which contexts touch each other, what changed, and which notes exist.",
+    qaLead:"QA view: untested targets, drift warnings, and the tests that reach a selected change.",
+    devLead:"Developer view: symbols, imports, events, and exact reverse dependents."
+  },
+  ar: {
+    title:"أطلس الكود", files:"الملفات", edges:"الروابط", contexts:"السياقات", drift:"الانحراف", tests:"الاختبارات",
+    filter:"ابحث في الملفات…", pick:"اختر ملفاً أو سياقاً لمحاكاة نطاق التأثير. كل الأرقام من المسح الفعلي — لا شيء مخترع.",
+    deps:"يعتمد على", users:"يُستخدم في", impact:"نطاق التأثير", testsRun:"اختبارات يجب تشغيلها", symbols:"الرموز", events:"الأحداث",
+    pub:"ينشر", sub:"يستهلك", noTest:"لا يوجد اختبار يصل إلى هذا الملف.", none:"لا يوجد", driftAll:"تحذيرات الانحراف",
+    hot:"النقاط الساخنة", recent:"آخر مجموعة تغييرات", notes:"ملاحظات", updated:"آخر تحديث", empty:"لا توجد بيانات. شغّل: atlas.py render",
+    map:"الخريطة ونطاق التأثير", radar:"رادار المخاطر والانحراف", delta:"الجلسات", export:"تصدير",
+    pm:"مدير المشروع", qa:"الجودة", dev:"المبرمج", simulate:"محاكاة تأثير", clear:"إلغاء المحاكاة",
+    risk:"المخاطرة", riskHint:"المخاطرة = الوصول (≤50) + تكرار 90 يوماً (≤30) + غير مختبر (0|20). راجع risk-score.md.",
+    high:"مرتفعة", medium:"متوسطة", low:"منخفضة", untested:"تعديلات بلا اختبار", exportMd:"شريحة Markdown", exportJson:"سياق الوكيل JSON",
+    mapTitle:"خريطة السياقات (من المجلدات والروابط الفعلية)", noEdges:"لا توجد روابط بين السياقات.",
+    pmLead:"عرض الأعمال: كيف تتصل السياقات، وما تغيّر، والملاحظات المسجّلة.",
+    qaLead:"عرض الجودة: الأهداف غير المختبرة، تحذيرات الانحراف، والاختبارات التي تصل للتعديل.",
+    devLead:"عرض المبرمج: الرموز والاستيرادات والأحداث والاعتمادات العكسية."
+  }
 };
 const files = DATA ? DATA.files : {};
-const edges = DATA ? DATA.graph.edges : [];
-let lang = DATA && DATA.lang === "ar" ? "ar" : "en", selected = null;
+const edges = DATA && DATA.graph ? DATA.graph.edges : [];
+const riskIndex = Object.fromEntries(((DATA && DATA.risk) || []).map(r => [r.file, r]));
+let lang = DATA && DATA.lang === "ar" ? "ar" : "en";
+let role = "dev", tab = "map", selected = null, sim = null;
 const fwd = {}, rev = {};
 for (const e of edges) { (fwd[e.from] ||= []).push(e); (rev[e.to] ||= []).push(e); }
-const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) { if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); }
-  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(String(k))); return n; };
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k != null && k !== false) n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return n;
+};
 const t = k => I18N[lang][k];
-function ctxOf(f){const p=f.split("/");return p.length>2&&["apps","packages","services","libs","modules","src","cmd","internal"].includes(p[0])?p[0]+"/"+p[1]:(p.length>1?p[0]:"(root)");}
-function impact(target, depth = 3){const seen=new Map([[target,0]]);let fr=[target];
-  for(let d=1;d<=depth;d++){const nx=[];for(const x of fr)for(const e of rev[x]||[])if(!seen.has(e.from)){seen.set(e.from,d);nx.push(e.from);}fr=nx;}
-  seen.delete(target);return [...seen.entries()].sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0]));}
-function fileLink(f){return el("a",{href:"#",class:"mono",onclick:ev=>{ev.preventDefault();select(f);}},f);}
-function list(items, render){if(!items.length)return el("p",{class:"muted"},t("none"));const u=el("ul");for(const i of items)u.append(el("li",{},render(i)));return u;}
-function card(title, body, cls){return el("div",{class:"card"},el("h3",cls?{class:cls}:{},title),body);}
-function renderTree(){const q=document.getElementById("q").value.toLowerCase();const tree=document.getElementById("tree");tree.replaceChildren();
-  const groups={};for(const f of Object.keys(files).sort())if(!q||f.toLowerCase().includes(q))(groups[ctxOf(f)] ||= []).push(f);
-  for(const [c,fs] of Object.entries(groups)){tree.append(el("li",{class:"ctx"},c+" ("+fs.length+")"));
-    for(const f of fs){const li=el("li",{class:"f mono"+(f===selected?" sel":""),tabindex:"0",title:f,onclick:()=>select(f),onkeydown:e=>{if(e.key==="Enter")select(f);}},f.split("/").pop());
-      if(files[f].drift&&files[f].drift.length)li.prepend(el("span",{class:"warn"},"⚠ "));tree.append(li);}}}
-function overview(){const v=document.getElementById("view");if(!DATA){v.replaceChildren(el("p",{class:"muted"},t("empty")));return;}
-  const fl=Object.entries(files);const drift=fl.flatMap(([f,n])=>(n.drift||[]).map(w=>[f,w]));const indeg={};for(const e of edges)indeg[e.to]=(indeg[e.to]||0)+1;
-  const kpi=(k,n)=>el("div",{class:"kpi"},el("b",{},n),el("span",{class:"muted"},t(k)));
-  v.replaceChildren(el("div",{class:"kpis"},kpi("files",fl.length),kpi("edges",edges.length),kpi("tests",fl.filter(([,n])=>n.test).length),kpi("drift",drift.length)),
-    el("p",{class:"muted"},t("pick")),
-    card(t("hot"),list(Object.entries(indeg).sort((a,b)=>b[1]-a[1]).slice(0,15),([f,n])=>el("span",{},fileLink(f)," — "+n))),
-    card(t("driftAll"),list(drift,([f,w])=>el("span",{},fileLink(f),": ",el("span",{class:"warn"},w)))));
-  const s=(DATA.graph.sessions||[]).slice(-1)[0];
-  if(s)v.append(card(t("recent")+" · "+s.at,list([...s.added.map(f=>["+",f]),...s.modified.map(f=>["~",f]),...s.deleted.map(f=>["−",f])],([k,f])=>el("span",{},k+" ",files[f]?fileLink(f):el("span",{class:"mono"},f)))));}
-function select(f){selected=f;renderTree();const n=files[f];const v=document.getElementById("view");const imp=impact(f);
-  const tests=imp.filter(([x])=>files[x]&&files[x].test);const prod=imp.filter(([x])=>!(files[x]&&files[x].test));
-  const note=n.notes&&(n.notes[lang]||n.notes.en);const ek=e=>el("span",{class:"muted"}," "+e.kind+(e.label?" · "+e.label:""));
-  v.replaceChildren(el("h2",{class:"mono"},f),el("p",{},el("span",{class:"pill"},n.lang),el("span",{class:"pill"},n.framework),n.test?el("span",{class:"pill ok"},"test"):""),
-    note?card(t("notes"),el("p",{},note)):"",
-    (n.drift||[]).length?card(t("drift"),list(n.drift,w=>w),"warn"):"",
-    card(t("impact")+" ("+prod.length+")",list(prod,([x,d])=>el("span",{},el("span",{class:"d"+d},"["+d+"] "),fileLink(x)))),
-    card(t("testsRun")+" ("+tests.length+")",tests.length||n.test?list(tests,([x])=>fileLink(x)):el("p",{class:"bad"},t("noTest"))),
-    card(t("deps"),list(fwd[f]||[],e=>el("span",{},fileLink(e.to),ek(e)))),
-    card(t("users"),list(rev[f]||[],e=>el("span",{},fileLink(e.from),ek(e)))),
-    card(t("symbols")+" ("+n.symbols.length+")",list(n.symbols,s=>el("span",{class:"mono"},s.kind+" "+s.name+"  :"+s.line))),
-    (n.publishes.length||n.consumes.length)?card(t("events"),list([...n.publishes.map(x=>t("pub")+" "+x),...n.consumes.map(x=>t("sub")+" "+x)],x=>x)):"");}
-function applyLang(){document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
-  document.getElementById("t-title").textContent=t("title");document.title=t("title");document.getElementById("lang").textContent=t("other");
-  document.getElementById("q").placeholder=t("filter");
-  document.getElementById("meta").textContent=DATA?(DATA.graph.tool+" · "+t("updated")+" "+DATA.graph.updated_at):"";if(selected)select(selected);else{renderTree();overview();}}
-document.getElementById("lang").addEventListener("click",()=>{lang=lang==="ar"?"en":"ar";applyLang();});
-document.getElementById("q").addEventListener("input",renderTree);
-applyLang();
+const ctxOf = f => {
+  const p = f.split("/");
+  if (p.length > 2 && ["apps","packages","services","libs","modules","src","cmd","internal","web","api","admin","svc","py","proto"].includes(p[0])) return p[0] + "/" + p[1];
+  return p.length > 1 ? p[0] : "(root)";
+};
+const contexts = () => {
+  const m = {};
+  for (const f of Object.keys(files)) (m[ctxOf(f)] ||= []).push(f);
+  return m;
+};
+function impact(target, depth = 3) {
+  const seen = new Map([[target, 0]]); let fr = [target];
+  for (let d = 1; d <= depth; d++) {
+    const nx = [];
+    for (const x of fr) for (const e of rev[x] || []) if (!seen.has(e.from)) { seen.set(e.from, d); nx.push(e.from); }
+    fr = nx;
+  }
+  seen.delete(target);
+  return [...seen.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+}
+function riskOf(f) {
+  if (riskIndex[f]) return riskIndex[f];
+  const imp = impact(f).filter(([x]) => !(files[x] && files[x].test));
+  const untested = !(files[f] && files[f].test) && !impact(f).some(([x]) => files[x] && files[x].test);
+  const score = Math.min(imp.length, 50) + (untested ? 20 : 0);
+  return { file: f, score, level: score >= 60 ? "high" : score >= 30 ? "medium" : "low", impacted: imp.length, churn_90d: null, tested: !untested };
+}
+const fileLink = f => el("a", { href: "#", class: "mono", onclick: ev => { ev.preventDefault(); select(f); } }, f);
+const list = (items, render) => { if (!items.length) return el("p", { class: "muted" }, t("none")); const u = el("ul"); for (const i of items) u.append(el("li", {}, render(i))); return u; };
+const card = (title, body, cls) => el("div", { class: "card" }, el("h3", cls ? { class: cls } : {}, title), body);
+function setSim(target) { sim = target; paint(); }
+function renderTree() {
+  const q = document.getElementById("q").value.toLowerCase();
+  const tree = document.getElementById("tree"); tree.replaceChildren();
+  const groups = contexts();
+  for (const c of Object.keys(groups).sort()) {
+    const fs = groups[c].filter(f => !q || f.toLowerCase().includes(q));
+    if (!fs.length) continue;
+    tree.append(el("li", { class: "ctx", tabindex: "0", title: c, onclick: () => setSim(c), onkeydown: e => { if (e.key === "Enter") setSim(c); } }, c + " (" + fs.length + ")"));
+    for (const f of fs) {
+      const r = riskOf(f);
+      const li = el("li", { class: "f mono" + (f === selected ? " sel" : ""), tabindex: "0", title: f, onclick: () => select(f), onkeydown: e => { if (e.key === "Enter") select(f); } }, f.split("/").pop());
+      if (files[f].drift && files[f].drift.length) li.prepend(el("span", { class: "warn" }, "⚠ "));
+      if (r.level === "high") li.append(el("span", { class: "hi" }, " ●"));
+      tree.append(li);
+    }
+  }
+}
+function kpiRow() {
+  const fl = Object.entries(files);
+  const drift = fl.reduce((n, [, x]) => n + (x.drift || []).length, 0);
+  const ctx = Object.keys(contexts()).length;
+  const untested = fl.filter(([f, n]) => !n.test && riskOf(f).tested === false).length;
+  const cell = (k, n) => el("div", { class: "kpi" }, el("b", {}, n), el("span", { class: "muted" }, t(k)));
+  return el("div", { class: "kpis" }, cell("files", fl.length), cell("edges", edges.length), cell("contexts", ctx), cell("tests", fl.filter(([, n]) => n.test).length), cell("drift", drift), cell("untested", untested));
+}
+function mapSvg() {
+  const ctx = contexts(); const ids = Object.keys(ctx).sort();
+  if (!ids.length) return el("p", { class: "muted" }, t("empty"));
+  const cx = {}, n = ids.length;
+  const W = Math.max(640, n * 70), H = 360, R = Math.min(140, 40 + n * 12);
+  ids.forEach((c, i) => { const a = (Math.PI * 2 * i) / n - Math.PI / 2; cx[c] = { x: W / 2 + Math.cos(a) * R, y: H / 2 + Math.sin(a) * R }; });
+  const cross = {};
+  for (const e of edges) {
+    const a = ctxOf(e.from), b = ctxOf(e.to);
+    if (a !== b) { const k = a + "\0" + b; cross[k] = (cross[k] || 0) + 1; }
+  }
+  const hit = new Set();
+  if (sim) {
+    if (sim in ctx) {
+      for (const f of ctx[sim]) for (const [x] of impact(f)) hit.add(ctxOf(x));
+      hit.add(sim);
+    } else if (files[sim]) {
+      hit.add(ctxOf(sim));
+      for (const [x] of impact(sim)) hit.add(ctxOf(x));
+    }
+  }
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "map"); svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", t("mapTitle"));
+  for (const [k, w] of Object.entries(cross)) {
+    const [a, b] = k.split("\0"); if (!cx[a] || !cx[b]) continue;
+    const line = document.createElementNS(ns, "line");
+    line.setAttribute("x1", cx[a].x); line.setAttribute("y1", cx[a].y);
+    line.setAttribute("x2", cx[b].x); line.setAttribute("y2", cx[b].y);
+    if (hit.size && hit.has(a) && hit.has(b)) line.setAttribute("class", "hit");
+    line.setAttribute("stroke-width", String(1 + Math.min(w, 6)));
+    svg.appendChild(line);
+  }
+  ids.forEach(c => {
+    const g = document.createElementNS(ns, "g"); g.setAttribute("class", "n"); g.style.cursor = "pointer";
+    const rect = document.createElementNS(ns, "rect");
+    const label = c.length > 22 ? c.slice(0, 20) + "…" : c;
+    const tw = Math.max(72, label.length * 7 + 16);
+    rect.setAttribute("x", cx[c].x - tw / 2); rect.setAttribute("y", cx[c].y - 22);
+    rect.setAttribute("width", tw); rect.setAttribute("height", 44); rect.setAttribute("rx", 8);
+    rect.setAttribute("fill", hit.size && hit.has(c) ? "rgba(224,108,117,.25)" : "var(--panel)");
+    rect.setAttribute("stroke", hit.size && hit.has(c) ? "var(--bad)" : "var(--line)");
+    const t1 = document.createElementNS(ns, "text"); t1.setAttribute("x", cx[c].x); t1.setAttribute("y", cx[c].y - 2); t1.setAttribute("text-anchor", "middle"); t1.textContent = label;
+    const t2 = document.createElementNS(ns, "text"); t2.setAttribute("x", cx[c].x); t2.setAttribute("y", cx[c].y + 14); t2.setAttribute("text-anchor", "middle"); t2.setAttribute("class", "sub"); t2.textContent = ctx[c].length + " " + t("files").toLowerCase();
+    g.appendChild(rect); g.appendChild(t1); g.appendChild(t2);
+    g.addEventListener("click", () => setSim(c));
+    svg.appendChild(g);
+  });
+  if (!Object.keys(cross).length) {
+    const tip = document.createElementNS(ns, "text"); tip.setAttribute("x", W / 2); tip.setAttribute("y", H - 16); tip.setAttribute("text-anchor", "middle"); tip.setAttribute("class", "sub"); tip.textContent = t("noEdges"); svg.appendChild(tip);
+  }
+  return svg;
+}
+function tabMap() {
+  const v = document.getElementById("view");
+  const lead = role === "pm" ? t("pmLead") : role === "qa" ? t("qaLead") : t("devLead");
+  const parts = [kpiRow(), el("div", { class: "banner" }, lead + " " + t("pick"))];
+  if (sim) {
+    parts.push(el("div", { class: "card" }, el("h3", {}, t("simulate") + ": "), el("span", { class: "mono" }, sim), " ",
+      el("button", { type: "button", onclick: () => setSim(null) }, t("clear"))));
+  }
+  parts.push(card(t("mapTitle"), mapSvg()));
+  if (selected && files[selected]) parts.push(detailCards(selected));
+  else {
+    const indeg = {}; for (const e of edges) indeg[e.to] = (indeg[e.to] || 0) + 1;
+    parts.push(card(t("hot"), list(Object.entries(indeg).sort((a, b) => b[1] - a[1]).slice(0, 12), ([f, n]) => el("span", {}, fileLink(f), " — " + n))));
+  }
+  v.replaceChildren(...parts);
+}
+function tabRadar() {
+  const v = document.getElementById("view");
+  const risks = Object.keys(files).filter(f => !files[f].test).map(riskOf).sort((a, b) => b.score - a.score || a.file.localeCompare(b.file));
+  const drift = Object.entries(files).flatMap(([f, n]) => (n.drift || []).map(w => [f, w]));
+  const untested = risks.filter(r => !r.tested);
+  v.replaceChildren(kpiRow(), el("p", { class: "muted" }, t("riskHint")),
+    card(t("risk"), list(risks.slice(0, 40), r => el("span", {}, el("span", { class: r.level === "high" ? "hi" : r.level === "medium" ? "med" : "lo" }, t(r.level) + " " + r.score + " "), fileLink(r.file), r.churn_90d != null ? el("span", { class: "muted" }, " · " + r.churn_90d + " commits/90d") : ""))),
+    card(t("untested"), list(untested.slice(0, 40), r => fileLink(r.file))),
+    card(t("driftAll"), list(drift, ([f, w]) => el("span", {}, fileLink(f), ": ", el("span", { class: "warn" }, w)))));
+}
+function tabDelta() {
+  const v = document.getElementById("view");
+  const sessions = (DATA.graph.sessions || []).slice().reverse();
+  const cards = sessions.slice(0, 10).map(s => card(t("recent") + " · " + s.at, list([
+    ...s.added.map(f => ["+", f]), ...s.modified.map(f => ["~", f]), ...s.deleted.map(f => ["−", f])
+  ], ([k, f]) => el("span", {}, k + " ", files[f] ? fileLink(f) : el("span", { class: "mono" }, f)))));
+  v.replaceChildren(kpiRow(), ...(cards.length ? cards : [el("p", { class: "muted" }, t("none"))]));
+}
+function tabExport() {
+  const f = selected && files[selected] ? selected : Object.keys(files).sort()[0];
+  if (!f) { document.getElementById("view").replaceChildren(el("p", { class: "muted" }, t("empty"))); return; }
+  const n = files[f], imp = impact(f), r = riskOf(f);
+  const md = ["# " + f, "", "- lang: " + n.lang, "- framework: " + n.framework, "- risk: " + r.level + " " + r.score,
+    "- depends_on: " + (fwd[f] || []).map(e => e.to).join(", "),
+    "- used_by: " + (rev[f] || []).map(e => e.from).join(", "),
+    "- tests: " + imp.filter(([x]) => files[x] && files[x].test).map(([x]) => x).join(", "), ""].join("\n");
+  const js = { file: f, lang: n.lang, framework: n.framework, symbols: n.symbols.slice(0, 40),
+    depends_on: (fwd[f] || []).map(e => e.to).slice(0, 30), used_by: (rev[f] || []).map(e => e.from).slice(0, 30),
+    publishes: n.publishes, consumes: n.consumes, risk: r, drift: n.drift, notes: n.notes || {} };
+  document.getElementById("view").replaceChildren(
+    el("p", { class: "muted" }, t("export") + ": ", el("span", { class: "mono" }, f)),
+    card(t("exportMd"), el("pre", { class: "export mono" }, md)),
+    card(t("exportJson"), el("pre", { class: "export mono" }, JSON.stringify(js, null, 2))));
+}
+function detailCards(f) {
+  const n = files[f], imp = impact(f), r = riskOf(f);
+  const tests = imp.filter(([x]) => files[x] && files[x].test);
+  const prod = imp.filter(([x]) => !(files[x] && files[x].test));
+  const note = n.notes && (n.notes[lang] || n.notes.en);
+  const ek = e => el("span", { class: "muted" }, " " + e.kind + (e.label ? " · " + e.label : ""));
+  return el("div", {},
+    el("h2", { class: "mono" }, f),
+    el("p", {}, el("span", { class: "pill" }, n.lang), el("span", { class: "pill" }, n.framework),
+      n.test ? el("span", { class: "pill ok" }, "test") : "",
+      el("span", { class: "pill " + (r.level === "high" ? "hi" : r.level === "medium" ? "med" : "lo") }, t("risk") + " " + t(r.level) + " " + r.score)),
+    el("p", {}, el("button", { type: "button", onclick: () => setSim(f) }, t("simulate"))),
+    note ? card(t("notes"), el("p", {}, note)) : "",
+    (n.drift || []).length ? card(t("drift"), list(n.drift, w => w), "warn") : "",
+    card(t("impact") + " (" + prod.length + ")", list(prod, ([x, d]) => el("span", {}, el("span", { class: "d" + d }, "[" + d + "] "), fileLink(x)))),
+    card(t("testsRun") + " (" + tests.length + ")", tests.length || n.test ? list(tests, ([x]) => fileLink(x)) : el("p", { class: "bad" }, t("noTest"))),
+    el("div", { class: "for-dev" },
+      card(t("deps"), list(fwd[f] || [], e => el("span", {}, fileLink(e.to), ek(e)))),
+      card(t("users"), list(rev[f] || [], e => el("span", {}, fileLink(e.from), ek(e)))),
+      card(t("symbols") + " (" + n.symbols.length + ")", list(n.symbols, s => el("span", { class: "mono" }, s.kind + " " + s.name + "  :" + s.line))),
+      (n.publishes.length || n.consumes.length) ? card(t("events"), list([...n.publishes.map(x => t("pub") + " " + x), ...n.consumes.map(x => t("sub") + " " + x)], x => x)) : ""));
+}
+function select(f) { selected = f; sim = f; paint(); }
+function paint() {
+  document.body.className = "role-" + role;
+  document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.getElementById("t-title").textContent = t("title"); document.title = t("title");
+  document.getElementById("q").placeholder = t("filter");
+  document.getElementById("meta").textContent = DATA ? (DATA.graph.tool + " · " + t("updated") + " " + DATA.graph.updated_at + " · " + Object.keys(files).length + " " + t("files").toLowerCase()) : "";
+  [["lang-en","en"],["lang-ar","ar"]].forEach(([id, v]) => document.getElementById(id).classList.toggle("on", lang === v));
+  [["role-pm","pm"],["role-qa","qa"],["role-dev","dev"]].forEach(([id, v]) => { const b = document.getElementById(id); b.textContent = t(v); b.classList.toggle("on", role === v); });
+  [["tab-map","map"],["tab-radar","radar"],["tab-delta","delta"],["tab-export","export"]].forEach(([id, v]) => { const b = document.getElementById(id); b.textContent = t(v); b.classList.toggle("on", tab === v); });
+  renderTree();
+  if (!DATA) { document.getElementById("view").replaceChildren(el("p", { class: "muted" }, t("empty"))); return; }
+  ({ map: tabMap, radar: tabRadar, delta: tabDelta, export: tabExport })[tab]();
+}
+document.getElementById("lang-en").onclick = () => { lang = "en"; paint(); };
+document.getElementById("lang-ar").onclick = () => { lang = "ar"; paint(); };
+document.getElementById("role-pm").onclick = () => { role = "pm"; paint(); };
+document.getElementById("role-qa").onclick = () => { role = "qa"; paint(); };
+document.getElementById("role-dev").onclick = () => { role = "dev"; paint(); };
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => { tab = b.getAttribute("data-tab"); paint(); }));
+document.getElementById("q").addEventListener("input", renderTree);
+paint();
 </script>
 </body>
 </html>

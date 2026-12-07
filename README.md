@@ -37,7 +37,7 @@ SHA-256 changed.
 | **PR impact comment** | `scan --since <base>` + a ready GitHub Actions workflow (fork-safe) |
 | **Context slice** for the agent | ~200–600 tokens per file: symbols, deps, users, events, drift |
 | **Architecture drift hints** | client code importing server-only modules, components calling `HttpClient`, AppServices holding a `DbContext` |
-| **Reports** | `CODE_ATLAS.md` with Mermaid, and an offline interactive dashboard (en/ar, RTL) |
+| **Reports** | `CODE_ATLAS.md` with Mermaid, and an offline interactive dashboard (en/ar, RTL) with PM/QA/Dev role lenses, a real context map, blast-radius simulation, and a risk radar |
 
 Stacks: TypeScript/JavaScript (relative imports, `tsconfig` path aliases, `require`), Next.js, Angular, React,
 Node servers, Python, C#/.NET/ABP, Go (module packages) and Protobuf. Python and Node.js implementations produce
