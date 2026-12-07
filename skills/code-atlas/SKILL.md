@@ -3,7 +3,7 @@ name: code-atlas
 description: Incremental, dependency-aware code map for AI coding agents. Use when the user asks what breaks if a file changes (blast radius / impact analysis), which tests to run for a change, what an agent session or PR changed, how features, files, services and events connect, to onboard someone to a codebase, or to keep a living CODE_ATLAS.md and interactive architecture map. Works offline with zero dependencies (Python 3.10+ or Node 18+) on TypeScript/JavaScript, Next.js, Angular, React, Python, C#/.NET/ABP, Go and Protobuf. Answers in English or Arabic.
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   repository: https://github.com/mohamad-tn/code-atlas
 ---
 
@@ -26,7 +26,8 @@ Pass `--lang ar` to `render` for Arabic reports.
 | Goal | Command |
 | --- | --- |
 | Build or refresh the graph (incremental, by SHA-256) | `atlas.py scan --root .` |
-| Impact of a PR / branch | `atlas.py scan --root . --since origin/main --pr-summary atlas-pr.md` |
+| Impact of a PR / branch | `atlas.py scan --root . --since origin/main --pr-summary atlas-pr.md` (includes risk score) |
+| GitHub Action | `uses: mohamad-tn/code-atlas@v1` after a full-history checkout |
 | What breaks if X changes, which tests to run | `atlas.py impact path/or/file-name --root .` (`--json`, `--depth N`) |
 | Compact context before editing a file | `atlas.py slice path --root .` |
 | Human report + offline dashboard | `atlas.py render --root . --lang en` → `CODE_ATLAS.md`, `.code-atlas/atlas.html` |
@@ -53,10 +54,12 @@ Pass `--lang ar` to `render` for Arabic reports.
 - `drift` warnings are heuristics; confirm by reading the code before calling something a violation.
 - `.code-atlas/` ignores itself in git by default. Do not commit it unless the user asks.
 - Automation is opt-in: `scripts/install_hooks.sh` (post-commit refresh, keeps existing hooks; `--uninstall` removes it)
-  and `references/ci-pr-workflow.yml` (PR comment). Ask before installing either.
+  and the GitHub Action `mohamad-tn/code-atlas@v1` (or `references/ci-pr-workflow.yml`). Ask before installing either.
+- Risk scores are `reach + churn + untested` (0–100). Quote the formula; never invent a different meaning.
 
 ## References
 
 - `references/output-schemas.md` — exact JSON formats.
 - `references/framework-adapters.md` — what each stack detects and what to check by hand.
+- `references/risk-score.md` — risk formula and levels.
 - `references/ci-pr-workflow.yml` — GitHub Actions template.

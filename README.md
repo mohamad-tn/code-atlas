@@ -79,7 +79,20 @@ python3 $A/atlas.py scan   --root . --since origin/main --pr-summary atlas-pr.md
 
 **Automation (opt-in):** `bash $A/install_hooks.sh` adds a background post-commit refresh. It keeps any existing
 hook, is idempotent, supports worktrees and `core.hooksPath`, and `--uninstall` removes only its own block.
-For PRs, copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/`.
+
+**GitHub Action (PR impact + risk):**
+
+```yaml
+# .github/workflows/code-atlas.yml
+- uses: actions/checkout@v4
+  with: { fetch-depth: 0 }
+- uses: mohamad-tn/code-atlas@v1
+```
+
+Writes a sticky PR comment with blast radius, tests to run, and a **documented risk score**
+(`reach + churn + untested`, see [`risk-score.md`](skills/code-atlas/references/risk-score.md)).
+Fork PRs get the job summary only (no comment write). Or copy
+[`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml).
 
 ## How it works
 

@@ -2,6 +2,15 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-07
+
+### Added
+- **Risk score (0–100)** for every changed file: `reach` (capped reverse deps) + `churn` (90-day commits) + `untested` (20 if no test reaches the file). Documented in [`risk-score.md`](skills/code-atlas/references/risk-score.md); shown in the PR impact report.
+- **Reusable GitHub Action** [`mohamad-tn/code-atlas@v1`](action.yml): fork-safe PR comments (job summary always; sticky comment on same-repo PRs only).
+
+### Changed
+- CI workflow template now calls `uses: mohamad-tn/code-atlas@v1`.
+
 ## [1.0.0] - 2026-12-07
 
 First public release, rebuilt from the original prototype.

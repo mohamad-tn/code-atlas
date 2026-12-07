@@ -1,0 +1,60 @@
+name: Code Atlas PR impact
+description: Comment on a pull request with blast radius, tests to run, and a documented risk score. Fork-safe.
+author: Mohamad Tonbary
+branding:
+  icon: git-pull-request
+  color: yellow
+inputs:
+  depth:
+    description: Reverse-dependency depth for impact and risk (default 3).
+    required: false
+    default: "3"
+  atlas_dir:
+    description: Path to the skill folder that contains scripts/atlas.py (vendored copy). Leave empty to use this action's own skill.
+    required: false
+    default: ""
+  github_token:
+    description: Token for commenting. Defaults to the workflow token. Needs pull-requests: write on same-repo PRs.
+    required: false
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve skill path
+      id: skill
+      shell: bash
+      run: |
+        if [ -n "${{ inputs.atlas_dir }}" ]; then
+          echo "dir=${{ inputs.atlas_dir }}" >> "$GITHUB_OUTPUT"
+        else
+          echo "dir=${{ github.action_path }}/skills/code-atlas" >> "$GITHUB_OUTPUT"
+        fi
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.x"
+    - name: Scan and write impact report
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        DEPTH: ${{ inputs.depth }}
+      run: |
+        set -euo pipefail
+        python3 "${{ steps.skill.outputs.dir }}/scripts/atlas.py" scan \
+          --root . --since "$BASE_SHA" --depth "$DEPTH" --pr-summary atlas-pr.md
+        cat atlas-pr.md >> "$GITHUB_STEP_SUMMARY"
+    - name: Sticky PR comment (same-repo PRs only)
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+          --jq '[.[] | select(.body | startswith("<!-- code-atlas -->"))][0].id // empty')"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@atlas-pr.md >/dev/null
+        else
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@atlas-pr.md >/dev/null
+        fi
