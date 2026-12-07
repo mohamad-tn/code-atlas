@@ -3,7 +3,7 @@ name: code-atlas
 description: Incremental, dependency-aware code map for AI coding agents. Use when the user asks what breaks if a file changes (blast radius / impact analysis), which tests to run for a change, what an agent session or PR changed, how features, files, services and events connect, to onboard someone to a codebase, or to keep a living CODE_ATLAS.md and interactive architecture map. Works offline with zero dependencies (Python 3.10+ or Node 18+) on TypeScript/JavaScript, Next.js, Angular, React, Python, C#/.NET/ABP, Go and Protobuf. Answers in English or Arabic.
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   repository: https://github.com/mohamad-tn/code-atlas
 ---
 
@@ -31,6 +31,7 @@ Pass `--lang ar` to `render` for Arabic reports.
 | What breaks if X changes, which tests to run | `atlas.py impact path/or/file-name --root .` (`--json`, `--depth N`) |
 | Compact context before editing a file | `atlas.py slice path --root .` |
 | Human report + offline dashboard | `atlas.py render --root . --lang en` → `CODE_ATLAS.md`, `.code-atlas/atlas.html` |
+| Fail on layer boundary violations | `atlas.py check --root .` (needs `code-atlas.boundaries.json`) |
 
 ## Workflow
 
@@ -62,4 +63,5 @@ Pass `--lang ar` to `render` for Arabic reports.
 - `references/output-schemas.md` — exact JSON formats.
 - `references/framework-adapters.md` — what each stack detects and what to check by hand.
 - `references/risk-score.md` — risk formula and levels.
+- `references/boundaries.md` — architecture boundary config and CI.
 - `references/ci-pr-workflow.yml` — GitHub Actions template.

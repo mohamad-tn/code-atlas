@@ -2,6 +2,13 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-07
+
+### Added
+- **Architecture boundary rules:** `code-atlas.boundaries.json` (or `.code-atlas/boundaries.json`) with `from`/`deny` globs.
+  New command `check` exits 1 on violations (Python/Node parity). PR reports list violations when a config exists.
+  Action input `check_boundaries` fails the job when enabled. See [`boundaries.md`](skills/code-atlas/references/boundaries.md).
+
 ## [1.2.0] - 2026-12-07
 
 ### Added
