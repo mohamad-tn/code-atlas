@@ -1,0 +1,451 @@
+#!/usr/bin/env node
+// Code Atlas: Node.js twin of atlas.py (same commands, same graph format). Node 18+, zero dependencies.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const VERSION = '1.0.0';
+const SCHEMA = '3.0.0';
+const MAX_BYTES = 1_000_000;
+const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
+  '.next', '.nuxt', '.angular', '.turbo', '.svelte-kit', '__pycache__', '.venv', 'venv',
+  'env', 'coverage', 'vendor', '.gradle', '.idea', '.vs', '.vscode']);
+const LANGS = { '.py': 'python', '.ts': 'ts', '.tsx': 'ts', '.mts': 'ts', '.cts': 'ts', '.js': 'js',
+  '.jsx': 'js', '.mjs': 'js', '.cjs': 'js', '.cs': 'csharp', '.go': 'go', '.proto': 'proto' };
+const JS_EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+const ID = '[A-Za-z_$][A-Za-z0-9_$]*';
+const TEST_RE = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)s?\.[A-Za-z]+$|(^|\/)test_[^/]*\.py$|Tests?\.cs$/;
+const SERVER_ONLY = new Set(['fs', 'node:fs', 'fs/promises', 'node:fs/promises', 'child_process', 'node:child_process',
+  'server-only', '@prisma/client', 'prisma', 'drizzle-orm', 'pg', 'mysql2', 'mongoose']);
+const R = s => new RegExp(s);
+const RX = {
+  python: {
+    sym: [[/^(\s*)(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)/, 'function'], [/^(\s*)class\s+([A-Za-z_][A-Za-z0-9_]*)/, 'class']],
+    imp: [/^\s*from\s+(\.*[A-Za-z0-9_.]*)\s+import\b/, /^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*)/],
+  },
+  js: {
+    sym: [[R('^()\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?function\\s*\\*?\\s*(' + ID + ')'), 'function'],
+      [R('^()\\s*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?class\\s+(' + ID + ')'), 'class'],
+      [R('^()\\s*(?:export\\s+)?(?:declare\\s+)?(?:interface|type|enum)\\s+(' + ID + ')'), 'type'],
+      [R('^()\\s*(?:export\\s+)?(?:const|let)\\s+(' + ID + ')\\s*(?::[^=]+)?=\\s*(?:async\\s+)?(?:function\\b|\\([^)]*\\)\\s*(?::[^=]+)?=>|' + ID + '\\s*=>)'), 'function']],
+    imp: [/\bfrom\s+['"]([^'"]+)['"]/, /^\s*import\s+['"]([^'"]+)['"]/, /\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/],
+  },
+  csharp: {
+    sym: [[/^()\s*(?:(?:public|private|protected|internal|static|sealed|abstract|partial|readonly|file)\s+)*(?:class|interface|record|struct|enum)\s+([A-Za-z_][A-Za-z0-9_]*)/, 'class'],
+      [/^()\s*(?:(?:public|private|protected|internal|static|virtual|override|abstract|async|sealed|new|extern)\s+)+[A-Za-z_][A-Za-z0-9_<>\[\],.?\s]*?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\(/, 'function']],
+    imp: [/^\s*(?:global\s+)?using\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*;/],
+  },
+  go: {
+    sym: [[/^()func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)/, 'function'], [/^()type\s+([A-Za-z_][A-Za-z0-9_]*)\s+(?:struct|interface)/, 'type']],
+    imp: [/^\s*import\s+(?:[A-Za-z_.]+\s+)?"([^"]+)"/, /^\s+(?:[A-Za-z_.]+\s+)?"([^"]+)"\s*$/],
+  },
+  proto: {
+    sym: [[/^()\s*(?:message|service|enum)\s+([A-Za-z_][A-Za-z0-9_]*)/, 'type'], [/^()\s*rpc\s+([A-Za-z_][A-Za-z0-9_]*)/, 'function']],
+    imp: [/^\s*import\s+(?:public\s+)?"([^"]+)"\s*;/],
+  },
+};
+RX.ts = RX.js;
+const PUB_RX = [/\bPublish(?:Async)?\s*\(\s*new\s+([A-Za-z_][A-Za-z0-9_]*)/g,
+  /\b(?:emit|publish|produce|send)\s*\(\s*['"]([A-Za-z0-9_.:/-]+)['"]/g, /\bTopic\s*:\s*"([A-Za-z0-9_.:/-]+)"/g];
+const SUB_RX = [/\bI(?:Distributed|Local)EventHandler<\s*([A-Za-z_][A-Za-z0-9_]*)\s*>/g,
+  /\bI(?:Notification|Request)Handler<\s*([A-Za-z_][A-Za-z0-9_]*)/g, /\bIConsumer<\s*([A-Za-z_][A-Za-z0-9_]*)\s*>/g,
+  /\.(?:on|subscribe|consume)\s*\(\s*['"]([A-Za-z0-9_.:/-]+)['"]/g];
+const CS_TYPE_RX = /\b(?:class|interface|record|struct|enum)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+const CS_NS_RX = /^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)/gm;
+const WORD_RX = /[A-Za-z_][A-Za-z0-9_]*/g;
+
+const uniqSorted = a => [...new Set(a)].sort();
+const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+const isTest = rel => TEST_RE.test(rel);
+const extOf = rel => { const b = rel.split('/').pop(); const i = b.lastIndexOf('.'); return i > 0 ? b.slice(i).toLowerCase() : ''; };
+const dirOf = rel => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '');
+const die = msg => { process.stderr.write(msg + '\n'); process.exit(1); };
+
+function listFiles(root) {
+  let rels;
+  try {
+    const out = execFileSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 });
+    rels = out.toString('utf8').split('\0').filter(Boolean);
+  } catch {
+    rels = [];
+    const walk = dir => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        const full = path.join(dir, ent.name);
+        if (ent.isSymbolicLink()) continue;
+        if (ent.isDirectory()) { if (!IGNORE_DIRS.has(ent.name)) walk(full); } else rels.push(path.relative(root, full).split(path.sep).join('/'));
+      }
+    };
+    walk(root);
+  }
+  const files = {};
+  for (const rel of uniqSorted(rels)) {
+    const parts = rel.split('/');
+    if (parts.slice(0, -1).some(p => IGNORE_DIRS.has(p))) continue;
+    if (!(extOf(rel) in LANGS) || rel.endsWith('.min.js') || rel.endsWith('.d.ts')) continue;
+    const p = path.join(root, rel);
+    let st;
+    try { st = fs.lstatSync(p); } catch { continue; }
+    if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_BYTES) continue;
+    files[rel] = p;
+  }
+  return files;
+}
+
+function detectFramework(rel, lang, text, imports) {
+  if (lang === 'csharp') {
+    if (text.includes('Volo.Abp') || imports.some(i => i.startsWith('Volo.Abp'))) return 'abp';
+    return text.includes('Microsoft.AspNetCore') ? 'aspnet' : 'dotnet';
+  }
+  if (lang === 'ts' || lang === 'js') {
+    if (imports.some(i => i.startsWith('@angular/'))) return 'angular';
+    if (imports.some(i => i === 'next' || i.startsWith('next/')) || /^\s*['"]use (client|server)['"]/m.test(text)) return 'nextjs';
+    if (imports.some(i => i === 'react' || i === 'react-dom')) return 'react';
+    if (imports.some(i => ['express', 'fastify', '@nestjs/core', '@nestjs/common'].includes(i))) return 'node-server';
+  }
+  return lang;
+}
+
+function parseFile(rel, text) {
+  const lang = LANGS[extOf(rel)];
+  const rx = RX[lang];
+  const symbols = [], imports = [], pubs = new Set(), subs = new Set();
+  text.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/\r+$/, '');
+    for (const [pat, kind] of rx.sym) {
+      const m = pat.exec(line);
+      if (m) {
+        const k = kind === 'function' && lang === 'python' && m[1] ? 'method' : kind;
+        symbols.push({ name: m[2], kind: k, line: i + 1 });
+        break;
+      }
+    }
+    for (const pat of rx.imp) { const m = pat.exec(line); if (m && !imports.includes(m[1])) imports.push(m[1]); }
+    for (const pat of PUB_RX) for (const m of line.matchAll(pat)) pubs.add(m[1]);
+    for (const pat of SUB_RX) for (const m of line.matchAll(pat)) subs.add(m[1]);
+  });
+  const framework = detectFramework(rel, lang, text, imports);
+  const node = { lang, framework, test: isTest(rel), symbols, imports: [...imports].sort(), publishes: [...pubs].sort(),
+    consumes: [...subs].filter(s => !pubs.has(s)).sort() };
+  if (lang === 'csharp') {
+    node.namespaces = uniqSorted([...text.matchAll(CS_NS_RX)].map(m => m[1]));
+    node.types = uniqSorted([...text.matchAll(CS_TYPE_RX)].map(m => m[1]));
+    node.words = uniqSorted(text.match(WORD_RX) || []);
+  }
+  node.drift = driftRules(rel, framework, text, imports);
+  return node;
+}
+
+function driftRules(rel, framework, text, imports) {
+  const out = [];
+  if (/^\s*['"]use client['"]/m.test(text.slice(0, 400))) {
+    const bad = imports.filter(i => SERVER_ONLY.has(i)).sort();
+    if (bad.length) out.push('client-imports-server-only: ' + bad.join(', '));
+  }
+  if (framework === 'angular' && rel.endsWith('.component.ts') && /\bHttpClient\b/.test(text)) out.push('component-uses-httpclient: move HTTP calls to a service or store');
+  if (['abp', 'aspnet', 'dotnet'].includes(framework)) {
+    const name = rel.split('/').pop();
+    if (/(AppService|Controller)\.cs$/.test(name) && /\b\w*DbContext\b\s+\w+\s*[;,)=]/.test(text)) out.push('layer-bypass: AppService/Controller depends on DbContext directly; use a repository or domain service');
+  }
+  return out;
+}
+
+const stripJsonComments = s => s.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str || '').replace(/,(\s*[}\]])/g, '$1');
+
+function loadAliases(root) {
+  const aliases = [];
+  for (const name of ['tsconfig.json', 'jsconfig.json']) {
+    const p = path.join(root, name);
+    if (!fs.existsSync(p)) continue;
+    let opts;
+    try { opts = JSON.parse(stripJsonComments(fs.readFileSync(p, 'utf8'))).compilerOptions || {}; } catch { continue; }
+    const bu = opts.baseUrl;
+    const base = bu == null || bu === '.' || bu === './' ? '' : (bu || '.').replace(/^[./]+|[./]+$/g, '');
+    for (const pat of Object.keys(opts.paths || {}).sort()) {
+      const targets = opts.paths[pat];
+      if (targets && targets.length) {
+        const prefix = pat.endsWith('*') ? pat.slice(0, -1) : pat;
+        let tgt = targets[0].endsWith('*') ? targets[0].slice(0, -1) : targets[0];
+        if (tgt.startsWith('./')) tgt = tgt.slice(2);
+        aliases.push([prefix, base ? base + '/' + tgt : tgt]);
+      }
+    }
+    break;
+  }
+  return aliases;
+}
+
+function goModule(root) {
+  const p = path.join(root, 'go.mod');
+  if (!fs.existsSync(p)) return '';
+  const m = /^module\s+(\S+)/m.exec(fs.readFileSync(p, 'utf8'));
+  return m ? m[1] : '';
+}
+
+function norm(p) {
+  const out = [];
+  for (const part of p.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') { if (!out.length) return null; out.pop(); } else out.push(part);
+  }
+  return out.join('/');
+}
+
+function resolveJs(base, files) {
+  if (base == null) return null;
+  const stem = base.replace(/\.(js|jsx|mjs|cjs)$/, '');
+  const cands = [base, ...JS_EXTS.map(e => stem + e), ...JS_EXTS.map(e => base + '/index' + e)];
+  return cands.find(c => c in files) || null;
+}
+
+function buildEdges(files, nodes, root) {
+  const aliases = loadAliases(root), gomod = goModule(root);
+  const goDirs = {}, csTypes = {}, producers = {};
+  for (const [rel, n] of Object.entries(nodes)) {
+    if (n.lang === 'go' && !rel.endsWith('_test.go')) (goDirs[dirOf(rel)] ||= []).push(rel);
+    for (const t of n.types || []) if (t.length >= 4) (csTypes[t] ||= new Set()).add(rel);
+  }
+  const edges = new Map();
+  const add = (a, b, k, l) => edges.set([a, b, k, l].join('\0'), { from: a, to: b, kind: k, label: l });
+  for (const [rel, n] of Object.entries(nodes)) {
+    const d = dirOf(rel), lang = n.lang;
+    for (const imp of n.imports) {
+      let targets = [];
+      if (lang === 'ts' || lang === 'js') {
+        if (imp.startsWith('.')) targets = [resolveJs(norm(d + '/' + imp), files)];
+        else for (const [prefix, tgt] of aliases) if (prefix && imp.startsWith(prefix)) { targets = [resolveJs(norm(tgt + imp.slice(prefix.length)), files)]; break; }
+      } else if (lang === 'python') {
+        let cands;
+        if (imp.startsWith('.')) {
+          const stripped = imp.replace(/^\.+/, '');
+          const dots = imp.length - stripped.length;
+          let base = d ? d.split('/') : [];
+          if (dots > 1) base = base.slice(0, base.length - (dots - 1));
+          const mod = [...base, ...stripped.split('.').filter(Boolean)].join('/');
+          cands = [mod + '.py', mod + '/__init__.py'];
+        } else {
+          const mod = imp.replaceAll('.', '/');
+          cands = [mod + '.py', mod + '/__init__.py', 'src/' + mod + '.py', 'src/' + mod + '/__init__.py'];
+        }
+        targets = [cands.find(c => c in files) || null];
+      } else if (lang === 'go' && gomod && (imp === gomod || imp.startsWith(gomod + '/'))) {
+        targets = goDirs[imp.slice(gomod.length).replace(/^\/+|\/+$/g, '')] || [];
+      } else if (lang === 'proto') {
+        targets = [norm(imp), norm(d + '/' + imp)].filter(c => c != null && c in files).slice(0, 1);
+      }
+      for (const t of targets) if (t && t !== rel) add(rel, t, 'import', '');
+    }
+    if (lang === 'csharp') {
+      const own = new Set(n.types || []);
+      for (const w of n.words || []) for (const t of csTypes[w] || []) if (t !== rel && !own.has(w)) add(rel, t, 'ref', '');
+    }
+  }
+  for (const [rel, n] of Object.entries(nodes)) for (const e of n.publishes) (producers[e] ||= []).push(rel);
+  for (const [rel, n] of Object.entries(nodes)) for (const e of n.consumes) for (const p of producers[e] || []) if (p !== rel) add(p, rel, 'event', e);
+  return [...edges.keys()].sort().map(k => edges.get(k));
+}
+
+function atlasDir(root) {
+  const d = path.join(root, '.code-atlas');
+  fs.mkdirSync(d, { recursive: true });
+  const gi = path.join(d, '.gitignore');
+  if (!fs.existsSync(gi)) fs.writeFileSync(gi, '# Generated by code-atlas. Delete this file to commit the atlas.\n*\n', 'utf8');
+  return d;
+}
+
+function loadGraph(root) {
+  const p = path.join(root, '.code-atlas', 'graph.json');
+  if (fs.existsSync(p)) {
+    try { const g = JSON.parse(fs.readFileSync(p, 'utf8')); if (g.schema_version === SCHEMA) return g; } catch { /* rebuild */ }
+  }
+  return { schema_version: SCHEMA, tool: 'code-atlas ' + VERSION, updated_at: '', stats: {}, files: {}, edges: [], sessions: [] };
+}
+
+function gitChanged(root, since) {
+  const out = execFileSync('git', ['-C', root, 'diff', '--name-only', '--no-renames', since + '...HEAD'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  return uniqSorted(out.toString('utf8').split(/\r?\n/).filter(Boolean));
+}
+
+function reverseIndex(graph) { const rev = {}; for (const e of graph.edges) (rev[e.to] ||= []).push(e); return rev; }
+
+function impactedOfOne(rev, t, depth) {
+  const seen = new Set([t]); let fr = [t];
+  for (let i = 0; i < depth; i++) { fr = fr.flatMap(x => (rev[x] || []).map(e => e.from)).filter(f => !seen.has(f)); fr.forEach(f => seen.add(f)); }
+  seen.delete(t); return seen;
+}
+
+function impactOf(graph, targets, depth = 3) {
+  const rev = reverseIndex(graph), files = graph.files;
+  const seen = new Map(targets.map(t => [t, 0])); let frontier = [...targets];
+  for (let level = 1; level <= depth; level++) {
+    const nxt = [];
+    for (const t of frontier) for (const e of rev[t] || []) if (!seen.has(e.from)) { seen.set(e.from, level); nxt.push(e.from); }
+    frontier = nxt;
+  }
+  const tset = new Set(targets);
+  const impacted = [...seen.keys()].filter(f => !tset.has(f)).sort((a, b) => seen.get(a) - seen.get(b) || (a < b ? -1 : a > b ? 1 : 0));
+  const tests = [...impacted.filter(f => files[f]?.test), ...targets.filter(t => files[t]?.test)];
+  const untested = targets.filter(t => files[t] && !files[t].test && ![...impactedOfOne(rev, t, depth)].some(f => files[f]?.test));
+  return { targets: [...targets], impacted: impacted.filter(f => !files[f]?.test).map(f => ({ file: f, distance: seen.get(f) })),
+    tests: uniqSorted(tests), untested_targets: untested };
+}
+
+const publicNode = n => Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'words' && k !== 'sha256'));
+function writeJson(p, obj) { const tmp = p + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', 'utf8'); fs.renameSync(tmp, p); }
+const mdCode = s => '`' + s.replaceAll('`', "'") + '`';
+
+function prMarkdown(graph, delta) {
+  const imp = delta.impact;
+  const L = ['<!-- code-atlas -->', '### Code Atlas impact report', '',
+    `Changed code files: **${delta.changed.length}** · impacted files: **${imp.impacted.length}** · tests to run: **${imp.tests.length}**`, ''];
+  if (imp.impacted.length) L.push('<details><summary>Impacted files (reverse dependencies)</summary>', '', ...imp.impacted.slice(0, 100).map(i => `- ${mdCode(i.file)} (distance ${i.distance})`), '', '</details>', '');
+  if (imp.tests.length) L.push('**Tests to run:**', '', ...imp.tests.slice(0, 50).map(t => '- ' + mdCode(t)), '');
+  if (imp.untested_targets.length) L.push('**Changed files with no test reaching them:**', '', ...imp.untested_targets.slice(0, 50).map(t => '- ' + mdCode(t)), '');
+  const drift = delta.changed.flatMap(f => (graph.files[f].drift || []).map(w => [f, w]));
+  if (drift.length) L.push('**Architecture drift:**', '', ...drift.map(([f, w]) => `- ${mdCode(f)}: ${w}`), '');
+  L.push(`<sub>Static analysis by code-atlas ${VERSION}; edges are best-effort (imports, C# type references, events).</sub>`);
+  return L.join('\n') + '\n';
+}
+
+function cmdScan(root, a) {
+  const d = atlasDir(root), graph = loadGraph(root), old = graph.files, current = listFiles(root);
+  const added = [], modified = [], deleted = Object.keys(old).filter(r => !(r in current)).sort();
+  const nodes = {};
+  for (const [rel, p] of Object.entries(current)) {
+    const data = fs.readFileSync(p);
+    const h = crypto.createHash('sha256').update(data).digest('hex');
+    const prev = old[rel];
+    if (prev && prev.sha256 === h) { nodes[rel] = prev; continue; }
+    const node = { sha256: h, size: data.length, ...parseFile(rel, data.toString('utf8')) };
+    node.churn = prev ? (prev.churn || 0) + 1 : 1;
+    node.notes = prev ? prev.notes || {} : {};
+    nodes[rel] = node;
+    (prev ? modified : added).push(rel);
+  }
+  graph.files = nodes;
+  graph.edges = buildEdges(current, nodes, root);
+  graph.tool = 'code-atlas ' + VERSION;
+  graph.updated_at = nowIso();
+  graph.stats = { files: Object.keys(nodes).length, edges: graph.edges.length, reparsed: added.length + modified.length,
+    added: added.length, modified: modified.length, deleted: deleted.length };
+  if (added.length || modified.length || deleted.length) graph.sessions = [...(graph.sessions || []), { at: graph.updated_at, added, modified, deleted }].slice(-20);
+  const changed = a.since ? gitChanged(root, a.since) : [...added, ...modified];
+  const changedCode = changed.filter(c => c in nodes);
+  const delta = { since: a.since || 'last-scan', changed: changedCode,
+    deleted: a.since ? changed.filter(c => !(c in nodes) && c in old) : deleted,
+    files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(graph, changedCode, a.depth) };
+  writeJson(path.join(d, 'graph.json'), graph);
+  writeJson(path.join(d, 'delta-pending.json'), delta);
+  if (a.prSummary) fs.writeFileSync(a.prSummary, prMarkdown(graph, delta), 'utf8');
+  if (!a.quiet) { const s = graph.stats; console.log(`[code-atlas] files=${s.files} edges=${s.edges} reparsed=${s.reparsed} added=${s.added} modified=${s.modified} deleted=${s.deleted}`); }
+}
+
+function needGraph(root) { const g = loadGraph(root); if (!Object.keys(g.files).length) die("code-atlas: no graph yet; run 'scan' first"); return g; }
+function normTarget(graph, target) {
+  let t = target.replaceAll('\\', '/');
+  if (t.startsWith('./')) t = t.slice(2);
+  if (t in graph.files) return t;
+  const hits = Object.keys(graph.files).filter(f => f.endsWith('/' + t) || f.split('/').pop() === t);
+  if (hits.length === 1) return hits[0];
+  die(`code-atlas: ${target} not found in graph${hits.length ? ' (ambiguous: ' + hits.slice(0, 5).join(', ') + ')' : ''}`);
+}
+
+function cmdImpact(root, a) {
+  const graph = needGraph(root), t = normTarget(graph, a.target), res = impactOf(graph, [t], a.depth);
+  if (a.json) { console.log(JSON.stringify(res, null, 2)); return; }
+  console.log(`Impact of ${t} (depth ${a.depth}): ${res.impacted.length} files, ${res.tests.length} tests`);
+  for (const i of res.impacted) console.log(`  [${i.distance}] ${i.file}`);
+  for (const x of res.tests) console.log('  [test] ' + x);
+  if (res.untested_targets.length) console.log('  WARNING: no test reaches this file');
+}
+
+function cmdSlice(root, a) {
+  const graph = needGraph(root), t = normTarget(graph, a.target), n = graph.files[t];
+  const deps = uniqSorted(graph.edges.filter(e => e.from === t).map(e => e.to));
+  const users = uniqSorted(graph.edges.filter(e => e.to === t).map(e => e.from));
+  const imp = impactOf(graph, [t], a.depth);
+  const out = { file: t, lang: n.lang, framework: n.framework, symbols: n.symbols.slice(0, 40), depends_on: deps.slice(0, 30),
+    used_by: users.slice(0, 30), publishes: n.publishes, consumes: n.consumes, tests: imp.tests.slice(0, 20),
+    impacted_count: imp.impacted.length, drift: n.drift, notes: n.notes || {} };
+  writeJson(path.join(atlasDir(root), 'context-slice.json'), out);
+  console.log(JSON.stringify(out, null, 2));
+}
+
+function contextOf(rel) {
+  const p = rel.split('/');
+  if (p.length > 2 && ['apps', 'packages', 'services', 'libs', 'modules', 'src', 'cmd', 'internal'].includes(p[0])) return p[0] + '/' + p[1];
+  return p.length > 1 ? p[0] : '(root)';
+}
+
+const T = {
+  en: { title: 'Code Atlas', gen: 'Generated by code-atlas %s on %s. Facts are deterministic; summaries are written by the agent.',
+    stats: 'Overview', files: 'Code files', edges: 'Dependency edges', ctx: 'Contexts and their dependencies',
+    hot: 'Hotspots (most depended-on files)', dependents: 'dependents', drift: 'Architecture drift',
+    none: 'None detected.', last: 'Last change set', added: 'Added', modified: 'Modified', deleted: 'Deleted', events: 'Event links', notes: 'Feature notes' },
+  ar: { title: 'أطلس الكود', gen: 'أُنشئ بواسطة code-atlas %s في %s. الحقائق حتمية، والملخصات يكتبها الوكيل.',
+    stats: 'نظرة عامة', files: 'ملفات الكود', edges: 'روابط الاعتماد', ctx: 'السياقات والاعتماد بينها',
+    hot: 'النقاط الساخنة (أكثر الملفات اعتماداً عليها)', dependents: 'معتمدون', drift: 'انحراف المعمارية',
+    none: 'لا يوجد.', last: 'آخر مجموعة تغييرات', added: 'مضاف', modified: 'معدّل', deleted: 'محذوف', events: 'روابط الأحداث', notes: 'ملاحظات الميزات' },
+};
+
+function cmdRender(root, a) {
+  const graph = needGraph(root), t = T[a.lang], files = graph.files, edges = graph.edges;
+  const ctxEdges = new Map(), indeg = {};
+  for (const e of edges) {
+    const x = contextOf(e.from), y = contextOf(e.to);
+    if (x !== y) { const k = x + '\0' + y; ctxEdges.set(k, (ctxEdges.get(k) || 0) + 1); }
+    indeg[e.to] = (indeg[e.to] || 0) + 1;
+  }
+  const ids = {}; uniqSorted(Object.keys(files).map(contextOf)).forEach((c, i) => { ids[c] = 'c' + i; });
+  const fmt = (s, ...v) => { let i = 0; return s.replace(/%s/g, () => v[i++]); };
+  const L = ['# ' + t.title, '', '> ' + fmt(t.gen, VERSION, graph.updated_at), '', '## ' + t.stats, '',
+    `- ${t.files}: ${Object.keys(files).length}`, `- ${t.edges}: ${edges.length}`, '', '## ' + t.ctx, '', '```mermaid', 'graph LR'];
+  for (const [c, i] of Object.entries(ids)) L.push(`  ${i}["${c.replaceAll('"', "'")}"]`);
+  const sortedCtx = [...ctxEdges.entries()].sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).slice(0, 60);
+  for (const [k, n] of sortedCtx) { const [x, y] = k.split('\0'); L.push(`  ${ids[x]} -->|${n}| ${ids[y]}`); }
+  L.push('```', '', '## ' + t.hot, '');
+  const hot = Object.entries(indeg).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).slice(0, 15);
+  L.push(...(hot.length ? hot.map(([f, n]) => `- ${mdCode(f)} — ${n} ${t.dependents}`) : [t.none]));
+  const ev = edges.filter(e => e.kind === 'event');
+  if (ev.length) L.push('', '## ' + t.events, '', ...ev.slice(0, 50).map(e => `- ${mdCode(e.from)} → ${mdCode(e.to)} (${e.label})`));
+  L.push('', '## ' + t.drift, '');
+  const drift = Object.keys(files).sort().flatMap(f => (files[f].drift || []).map(w => `- ${mdCode(f)}: ${w}`));
+  L.push(...(drift.length ? drift : [t.none]));
+  const s = (graph.sessions || []).slice(-1)[0];
+  if (s) {
+    L.push('', `## ${t.last} (${s.at})`, '');
+    for (const k of ['added', 'modified', 'deleted']) if (s[k].length) L.push(`- ${t[k]}: ${s[k].slice(0, 30).map(mdCode).join(', ')}`);
+  }
+  const noted = Object.keys(files).sort().filter(f => files[f].notes && Object.keys(files[f].notes).length);
+  if (noted.length) L.push('', '## ' + t.notes, '', ...noted.map(f => `- ${mdCode(f)}: ${files[f].notes[a.lang] || files[f].notes.en || ''}`));
+  fs.writeFileSync(path.join(root, a.out), L.join('\n') + '\n', 'utf8');
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const tpl = fs.readFileSync(path.join(here, '..', 'assets', 'atlas-viewer.html'), 'utf8');
+  const data = { lang: a.lang, graph: { tool: graph.tool, updated_at: graph.updated_at, stats: graph.stats, edges: graph.edges, sessions: graph.sessions },
+    files: Object.fromEntries(Object.entries(files).map(([f, n]) => [f, publicNode(n)])) };
+  const blob = JSON.stringify(data).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
+  fs.writeFileSync(path.join(atlasDir(root), 'atlas.html'), tpl.replace('/*__ATLAS_DATA__*/null', () => blob), 'utf8');
+  console.log(`[code-atlas] wrote ${a.out} and .code-atlas/atlas.html`);
+}
+
+function parseArgs(argv) {
+  const a = { cmd: argv[0], root: '.', depth: 3, since: '', prSummary: '', quiet: false, json: false, lang: 'en', out: 'CODE_ATLAS.md', target: '' };
+  if (a.cmd === '--version') { console.log(VERSION); process.exit(0); }
+  const usage = 'usage: atlas.mjs {scan|impact|slice|render} [--root DIR] [--depth N] [--since REF] [--pr-summary FILE] [--quiet] [--json] [--lang en|ar] [--out FILE] [target]';
+  if (!['scan', 'impact', 'slice', 'render'].includes(a.cmd)) die(usage);
+  for (let i = 1; i < argv.length; i++) {
+    const k = argv[i], v = () => (i + 1 < argv.length ? argv[++i] : die(`code-atlas: ${k} needs a value`));
+    if (k === '--root') a.root = v(); else if (k === '--depth') a.depth = parseInt(v(), 10) || 3; else if (k === '--since') a.since = v();
+    else if (k === '--pr-summary') a.prSummary = v(); else if (k === '--quiet') a.quiet = true; else if (k === '--json') a.json = true;
+    else if (k === '--lang') { a.lang = v(); if (!(a.lang in T)) die('code-atlas: --lang must be en or ar'); }
+    else if (k === '--out') a.out = v(); else if (!k.startsWith('--') && !a.target) a.target = k; else die(usage);
+  }
+  if ((a.cmd === 'impact' || a.cmd === 'slice') && !a.target) die(usage);
+  return a;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const root = path.resolve(args.root);
+if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) die('code-atlas: root is not a directory: ' + root);
+({ scan: cmdScan, impact: cmdImpact, slice: cmdSlice, render: cmdRender })[args.cmd](root, args);
