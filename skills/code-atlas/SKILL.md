@@ -1,6 +1,6 @@
 ---
 name: code-atlas
-description: Incremental, dependency-aware code map for AI coding agents. Use when the user asks what breaks if a file changes (blast radius / impact analysis), which tests to run for a change, what an agent session or PR changed, how features, files, services and events connect, to onboard someone to a codebase, or to keep a living CODE_ATLAS.md and interactive architecture map. Works offline with zero dependencies (Python 3.9+ or Node 18+) on TypeScript/JavaScript, Next.js, Angular, React, Python, C#/.NET/ABP, Go and Protobuf. Answers in English or Arabic.
+description: Incremental, dependency-aware code map for AI coding agents. Use when the user asks what breaks if a file changes (blast radius / impact analysis), which tests to run for a change, what an agent session or PR changed, how features, files, services and events connect, to onboard someone to a codebase, or to keep a living CODE_ATLAS.md and interactive architecture map. Works offline with zero dependencies (Python 3.10+ or Node 18+) on TypeScript/JavaScript, Next.js, Angular, React, Python, C#/.NET/ABP, Go and Protobuf. Answers in English or Arabic.
 license: MIT
 metadata:
   version: "1.0.0"

@@ -4,7 +4,7 @@ Thanks for helping. Small, focused pull requests are easiest to review.
 
 ## Setup
 
-You need Python 3.9+, Node.js 18+, Git and Bash. No packages to install.
+You need Python 3.10+, Node.js 18+, Git and Bash. No packages to install.
 
 ```bash
 python3 -m unittest discover -s tests -v

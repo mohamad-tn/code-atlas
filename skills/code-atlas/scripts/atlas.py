@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Code Atlas: incremental, dependency-aware codebase map for AI coding agents.
 
-Zero dependencies (Python 3.9+). Commands:
+Zero dependencies (Python 3.10+). Commands:
   scan    update .code-atlas/graph.json incrementally and write delta-pending.json
   impact  list files (and tests) affected by changing a file
   slice   print a compact context slice for one file
