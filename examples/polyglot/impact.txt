@@ -1,0 +1,4 @@
+Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
+  [1] web/lib/cart.ts
+  [2] web/app/checkout/page.tsx
+  [test] web/tests/cart.test.ts

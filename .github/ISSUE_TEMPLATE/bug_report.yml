@@ -1,0 +1,19 @@
+name: Bug report
+description: Wrong edge, missed file, crash, or wrong output
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: Command you ran and the output}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: What you expected}
+    validations: {required: true}
+  - type: textarea
+    id: sample
+    attributes: {label: Minimal code sample, description: Two or three small files that reproduce it, render: text}
+  - type: input
+    id: env
+    attributes: {label: Environment, placeholder: "code-atlas 1.0.0, Python 3.13 / Node 24, macOS"}
+    validations: {required: true}

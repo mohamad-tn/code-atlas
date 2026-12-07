@@ -1,0 +1,28 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build skill archive
+        run: |
+          cd skills && zip -qr "../code-atlas-skill-${GITHUB_REF_NAME}.zip" code-atlas
+          cd .. && sha256sum code-atlas-skill-*.zip > SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$(awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]"{f=1;next} /^## \[/{f=0} f' CHANGELOG.md)"
+          gh release create "$GITHUB_REF_NAME" code-atlas-skill-*.zip SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --title "Code Atlas $GITHUB_REF_NAME" --notes "$notes" --verify-tag

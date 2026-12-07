@@ -1,0 +1,15 @@
+{
+  "name": "code-atlas",
+  "owner": { "name": "Mohamad Tonbary" },
+  "metadata": { "description": "Incremental, dependency-aware code map for AI coding agents." },
+  "plugins": [
+    {
+      "name": "code-atlas",
+      "source": "./",
+      "description": "Blast radius, tests to run and PR impact from a local dependency graph.",
+      "version": "1.0.0",
+      "category": "development",
+      "tags": ["impact-analysis", "dependency-graph", "code-review", "onboarding"]
+    }
+  ]
+}

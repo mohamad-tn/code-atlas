@@ -1,0 +1,12 @@
+name: Feature or new stack
+description: Suggest an improvement or support for a language/framework
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: Problem, description: What question can't Code Atlas answer today?}
+    validations: {required: true}
+  - type: textarea
+    id: proposal
+    attributes: {label: Proposal, description: For a new stack, show the import/event syntax that should create an edge}
+    validations: {required: true}
