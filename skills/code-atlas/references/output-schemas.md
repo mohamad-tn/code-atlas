@@ -1,58 +1,47 @@
-# Code Atlas Output Schemas
+# Output formats (schema 3.0.0)
 
-## 1. `.code-atlas/graph.json`
+All paths are repo-relative POSIX paths. Both scanners (`atlas.py`, `atlas.mjs`) write byte-identical JSON
+(apart from timestamps). `.code-atlas/` contains a `.gitignore` with `*`, so nothing is committed unless you delete it.
+
+## `.code-atlas/graph.json`
 
 ```json
 {
-  "schema_version": "2.0.0",
-  "updated_at": "2026-12-07T00:00:00Z",
-  "stats": {
-    "total_files": 420,
-    "last_delta_files": 6,
-    "token_savings_pct": 96
+  "schema_version": "3.0.0",
+  "tool": "code-atlas 1.0.0",
+  "updated_at": "2026-12-07T12:00:00Z",
+  "stats": {"files": 91, "edges": 164, "reparsed": 2, "added": 0, "modified": 2, "deleted": 0},
+  "files": {
+    "src/orders/OrderAppService.cs": {
+      "sha256": "…", "size": 4210,
+      "lang": "csharp", "framework": "abp", "test": false,
+      "symbols": [{"name": "OrderAppService", "kind": "class", "line": 12},
+                  {"name": "CreateAsync", "kind": "function", "line": 30}],
+      "imports": ["Volo.Abp.Application.Services"],
+      "publishes": ["OrderCreatedEto"], "consumes": [],
+      "namespaces": ["Shop.Orders"], "types": ["OrderAppService"], "words": ["…"],
+      "drift": [],
+      "churn": 3,
+      "notes": {"en": "Creates orders and publishes OrderCreatedEto.", "ar": "ينشئ الطلبات وينشر الحدث OrderCreatedEto."}
+    }
   },
-  "nodes": [
-    {
-      "id": "orders",
-      "title_ar": "خدمة الطلبات",
-      "title_en": "Orders Service",
-      "framework": "ABP .NET 9",
-      "file": "services/orders-abp/src/OrderAppService.cs",
-      "sha256": "a94f2c...",
-      "coverage_pct": 82,
-      "churn_count": 7,
-      "has_drift": true,
-      "symbols": [
-        {
-          "name": "CreateOrderAsync",
-          "line": 142,
-          "signature": "Task<OrderDto> CreateOrderAsync(CreateOrderDto input)"
-        }
-      ],
-      "events": ["Kafka: OrderCreatedEto"],
-      "pm_summary": "Creates orders, applies discounts, and publishes OrderCreatedEto.",
-      "qa_notes": "Test discount calculation and async stock reservation."
-    }
-  ],
-  "edges": [
-    {
-      "from": "orders",
-      "to": "inventory",
-      "label": "OrderCreatedEto",
-      "kind": "event"
-    }
-  ],
-  "sessions": [
-    {
-      "id": "s18",
-      "added": [],
-      "modified": [],
-      "deleted": []
-    }
-  ]
+  "edges": [{"from": "src/orders/OrderAppService.cs", "to": "src/inventory/StockHandler.cs", "kind": "event", "label": "OrderCreatedEto"}],
+  "sessions": [{"at": "2026-12-07T12:00:00Z", "added": [], "modified": ["…"], "deleted": []}]
 }
 ```
 
-## 2. `.code-atlas/context-slice.json`
+- `symbols[].kind`: `function`, `method` (Python), `class`, `type`. No signatures or literals are stored, so secrets in code never reach the atlas.
+- `edges[].kind`: `import` (resolved file import: relative JS/TS, `tsconfig` paths, Python modules, Go packages under `go.mod`, proto imports),
+  `ref` (C# file uses a type declared in another file), `event` (publisher → consumer by event/topic name).
+- `notes` is the only field the agent writes (per language). The scanner preserves it across rescans.
+- `words`, `types`, `namespaces` exist only for C# and only to resolve `ref` edges.
 
-Fed to the AI coding agent (~400-500 tokens) before editing a target file so it respects contracts, invisible events, and untested dependents without scanning the entire repo.
+## `.code-atlas/delta-pending.json`
+
+`{since, changed[], deleted[], files{path: node}, impact{targets, impacted[{file, distance}], tests[], untested_targets[]}}`.
+`since` is `last-scan` or the git ref passed to `--since`. This is the only file the agent needs to read after a scan.
+
+## `.code-atlas/context-slice.json` (written by `slice <file>`)
+
+`{file, lang, framework, symbols[≤40], depends_on[≤30], used_by[≤30], publishes, consumes, tests[≤20], impacted_count, drift, notes}`.
+Typically 200–600 tokens: give it to the agent before it edits that file.

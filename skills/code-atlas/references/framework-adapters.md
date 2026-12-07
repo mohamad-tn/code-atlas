@@ -1,32 +1,20 @@
-# Framework Adapters & Drift Detection Rules
+# Framework adapters: what the scanner detects, and what the agent should check by hand
 
-Use these adapter rules during Step 2 of `SKILL.md` to extract explicit and implicit ("invisible") edges and detect architectural drift.
+The scanner is regex-based and deterministic. It is fast and dependency-free, not a compiler. Treat edges as
+strong hints and verify by reading the file when a decision depends on it.
 
-## 1. ABP Framework & ASP.NET Core (`.cs`)
+| Stack | Detected automatically | Agent checks by reading code |
+| --- | --- | --- |
+| ABP / ASP.NET Core (`.cs`) | `framework=abp/aspnet/dotnet`; `ref` edges to types declared in other files; `PublishAsync(new XEto)` → `IDistributedEventHandler<XEto>` / `ILocalEventHandler<X>`; MediatR `INotificationHandler<X>`/`IRequestHandler<X>`; MassTransit `IConsumer<X>`; drift `layer-bypass` (AppService/Controller holds a `DbContext`) | Cross-module DbContext use, controllers injecting `IRepository` directly, permission attributes |
+| Next.js (`.ts/.tsx`) | `framework=nextjs` (imports `next/*` or `'use client'/'use server'`); relative and `tsconfig` path-alias edges; drift `client-imports-server-only` (`fs`, `prisma`, `drizzle-orm`, `server-only`, …) | Server Actions exposed to clients, secrets in `NEXT_PUBLIC_*`, route handlers in `app/api/**/route.ts` |
+| Angular (`.ts`) | `framework=angular` (imports `@angular/*`); drift `component-uses-httpclient` | Lazy routes, interceptors, Signals/NgRx stores |
+| React / Node servers | `framework=react` / `node-server` (express, fastify, NestJS) | Route registration, middleware order |
+| Python | Modules, relative imports, `src/` layout; `def`/`class` symbols | Dynamic imports, Django/FastAPI routing |
+| Go | Package edges for imports under the `go.mod` module; `Topic: "x"` publishers | Interfaces satisfied implicitly |
+| Protobuf | `message/service/enum/rpc` symbols; `import "x.proto"` edges | Generated stubs in other languages |
+| Events (any language) | `emit/publish/produce/send('x')` → `.on/.subscribe/.consume('x')` | Topics built from variables |
 
-- **Layer Chain:** `Controller` / `Dynamic API` -> `I*AppService` -> `*AppService` -> `*Manager` (`DomainService`) -> `IRepository<T>` -> `DbContext`.
-- **Invisible Edges:**
-  - `IDistributedEventBus.PublishAsync(new *Eto(...))` -> link producer node to every class implementing `IDistributedEventHandler<*Eto>`.
-  - `ILocalEventBus.PublishAsync(...)` -> link to `ILocalEventHandler<T>`.
-  - `IMediator.Send(...)` / `Publish(...)` -> link to `IRequestHandler<,>` / `INotificationHandler<>`.
-- **Architectural Drift Rules:**
-  - Flag if an `*AppService` or `Controller` in Module A injects `*DbContext` from Module B (must use Module B's `I*AppService` contract or EventBus).
-  - Flag if a `Controller` directly injects `IRepository` or `DbContext` bypassing `AppService`.
+## Adding a rule
 
-## 2. Next.js App Router (`.ts`, `.tsx`)
-
-- **Boundaries:** Tag `'use client'` files as Client Components; tag `app/**/page.tsx` and `layout.tsx` without `'use client'` as React Server Components (RSC).
-- **Entry Points & Data:** Map `'use server'` functions (`Server Actions`), `app/api/**/route.ts`, `middleware.ts`, and `prisma.*` / `db.*` calls.
-- **Architectural Drift Rules:**
-  - Flag if a `'use client'` component imports server-only DB clients (`prisma`, `drizzle`, `fs`) or secret environment variables.
-
-## 3. Angular (`.ts`)
-
-- **DI & State:** Map `@Injectable()` services, `inject(...)` calls, `loadChildren` / `loadComponent` lazy routes, `HttpInterceptor`, and `Signals` / `NgRx` stores.
-- **Architectural Drift Rules:**
-  - Flag if a `*.component.ts` injects `HttpClient` directly instead of delegating to a `*Service` or `*Store`.
-
-## 4. Microservices & Monorepos (Go, Python, Protobuf, Kafka)
-
-- **Contracts:** Parse `.proto` (`message`, `service`, `rpc`) and `openapi.yaml` / `swagger.json` schemas as first-class `contract` nodes; link every producer and consumer.
-- **Message Brokers:** Match topic/event names across `kafka`, `rabbitmq`, `MassTransit`, and `CAP` publishers/subscribers.
+Add the pattern to **both** `scripts/atlas.py` and `scripts/atlas.mjs`, add a fixture under `tests/fixtures/`, and
+the parity test will fail until the two scanners agree.

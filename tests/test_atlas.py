@@ -1,0 +1,235 @@
+"""End-to-end tests for both scanners. Run: python3 -m unittest discover -s tests -v"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent / "skills" / "code-atlas"
+PY = [sys.executable, str(SKILL / "scripts" / "atlas.py")]
+NODE = shutil.which("node")
+JS = [NODE, str(SKILL / "scripts" / "atlas.mjs")] if NODE else None
+FIXTURE = HERE / "fixtures" / "polyglot"
+GIT = shutil.which("git")
+
+
+def run(cmd, cwd=None, check=True):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=check)
+
+
+def git(repo, *args):
+    run([GIT, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", *args], cwd=repo)
+
+
+def normalized(graph_path):
+    g = json.loads(Path(graph_path).read_text("utf-8"))
+    g.pop("updated_at")
+    for s in g["sessions"]:
+        s.pop("at")
+    return g
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.repo = self.tmp / "repo"
+        shutil.copytree(FIXTURE, self.repo)
+        if GIT:
+            git(self.repo, "init", "-q", "-b", "main")
+            git(self.repo, "add", "-A")
+            git(self.repo, "commit", "-qm", "init")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def scan(self, tool=PY, *extra):
+        return run([*tool, "scan", "--root", str(self.repo), *extra])
+
+    def graph(self):
+        return json.loads((self.repo / ".code-atlas" / "graph.json").read_text("utf-8"))
+
+    def edges(self):
+        return {(e["from"], e["to"], e["kind"]) for e in self.graph()["edges"]}
+
+
+class ScanTests(Base):
+    def test_edges_across_languages(self):
+        self.scan()
+        e = self.edges()
+        expected = {
+            ("web/app/checkout/page.tsx", "web/lib/cart.ts", "import"),        # tsconfig alias
+            ("web/lib/cart.ts", "web/lib/format.ts", "import"),                # relative
+            ("web/tests/cart.test.ts", "web/lib/cart.ts", "import"),
+            ("web/lib/pay.js", "web/lib/bus.js", "import"),                    # require()
+            ("web/lib/pay.js", "web/lib/bus.js", "event"),                     # emit -> on
+            ("api/Orders/OrderAppService.cs", "api/Orders/Contracts.cs", "ref"),
+            ("api/Orders/OrderAppService.cs", "api/Inventory/StockHandler.cs", "event"),
+            ("svc/cmd/main.go", "svc/inventory/store.go", "import"),           # go.mod module
+            ("py/pkg/pricing.py", "py/pkg/util.py", "import"),                 # relative python
+            ("py/tests/test_pricing.py", "py/pkg/pricing.py", "import"),
+            ("proto/orders.proto", "proto/common.proto", "import"),
+        }
+        self.assertTrue(expected <= e, expected - e)
+
+    def test_frameworks_and_drift(self):
+        self.scan()
+        f = self.graph()["files"]
+        self.assertEqual(f["api/Orders/OrderAppService.cs"]["framework"], "abp")
+        self.assertEqual(f["admin/src/app/stock.component.ts"]["framework"], "angular")
+        self.assertEqual(f["web/app/checkout/page.tsx"]["framework"], "nextjs")
+        self.assertTrue(any(d.startswith("layer-bypass") for d in f["api/Orders/OrderAppService.cs"]["drift"]))
+        self.assertTrue(any(d.startswith("component-uses-httpclient") for d in f["admin/src/app/stock.component.ts"]["drift"]))
+        self.assertIn("client-imports-server-only: @prisma/client", f["web/app/checkout/page.tsx"]["drift"])
+        self.assertTrue(f["web/tests/cart.test.ts"]["test"])
+        self.assertFalse(f["web/lib/cart.ts"]["test"])
+
+    def test_no_secrets_or_literals_in_outputs(self):
+        self.scan()
+        run([*PY, "render", "--root", str(self.repo)])
+        for p in (self.repo / ".code-atlas").iterdir():
+            self.assertNotIn("sk-live", p.read_text("utf-8"), p.name)
+
+    def test_incremental_add_modify_delete(self):
+        self.scan()
+        (self.repo / "web/lib/format.ts").write_text("export function format(n: number) { return '' + n; }\n", "utf-8")
+        (self.repo / "py/pkg/util.py").unlink()
+        (self.repo / "py/pkg/new.py").write_text("def f():\n    pass\n", "utf-8")
+        out = self.scan().stdout
+        self.assertIn("reparsed=2 added=1 modified=1 deleted=1", out)
+        delta = json.loads((self.repo / ".code-atlas/delta-pending.json").read_text("utf-8"))
+        self.assertIn("web/lib/cart.ts", [i["file"] for i in delta["impact"]["impacted"]])
+        self.assertIn("web/tests/cart.test.ts", delta["impact"]["tests"])
+        self.assertIn("reparsed=0", self.scan().stdout)
+
+    def test_self_gitignore(self):
+        self.scan()
+        self.assertEqual((self.repo / ".code-atlas/.gitignore").read_text("utf-8").splitlines()[-1], "*")
+        if GIT:
+            self.assertEqual(run([GIT, "status", "--porcelain"], cwd=self.repo).stdout.strip(), "")
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_symlinks_outside_root_are_ignored(self):
+        outside = self.tmp / "secret.py"
+        outside.write_text("def leaked():\n    pass\n", "utf-8")
+        os.symlink(outside, self.repo / "link.py")
+        os.symlink(self.tmp, self.repo / "linkdir")
+        self.scan()
+        files = self.graph()["files"]
+        self.assertNotIn("link.py", files)
+        self.assertFalse(any(f.startswith("linkdir/") for f in files))
+
+    def test_impact_and_slice_commands(self):
+        self.scan()
+        res = json.loads(run([*PY, "impact", "format.ts", "--root", str(self.repo), "--json"]).stdout)
+        self.assertEqual(res["targets"], ["web/lib/format.ts"])
+        self.assertEqual(res["impacted"][0], {"file": "web/lib/cart.ts", "distance": 1})
+        self.assertIn("web/tests/cart.test.ts", res["tests"])
+        res = json.loads(run([*PY, "impact", "svc/inventory/store.go", "--root", str(self.repo), "--json"]).stdout)
+        self.assertEqual(res["untested_targets"], ["svc/inventory/store.go"])
+        sl = json.loads(run([*PY, "slice", "web/lib/cart.ts", "--root", str(self.repo)]).stdout)
+        self.assertEqual(sl["depends_on"], ["web/lib/format.ts"])
+        self.assertIn("web/app/checkout/page.tsx", sl["used_by"])
+        bad = run([*PY, "impact", "nope.ts", "--root", str(self.repo)], check=False)
+        self.assertNotEqual(bad.returncode, 0)
+
+    def test_notes_survive_rescan(self):
+        self.scan()
+        gp = self.repo / ".code-atlas/graph.json"
+        g = json.loads(gp.read_text("utf-8"))
+        g["files"]["web/lib/cart.ts"]["notes"] = {"en": "Cart totals", "ar": "مجاميع السلة"}
+        gp.write_text(json.dumps(g), "utf-8")
+        (self.repo / "web/lib/cart.ts").write_text("export function total() { return 0; }\n", "utf-8")
+        self.scan()
+        self.assertEqual(self.graph()["files"]["web/lib/cart.ts"]["notes"]["ar"], "مجاميع السلة")
+
+    @unittest.skipUnless(GIT, "git required")
+    def test_since_mode_pr_summary(self):
+        self.scan()
+        git(self.repo, "checkout", "-qb", "feature")
+        (self.repo / "web/lib/format.ts").write_text("export function format(n: number) { return `${n}`; }\n", "utf-8")
+        git(self.repo, "commit", "-qam", "change")
+        md = self.tmp / "pr.md"
+        self.scan(PY, "--since", "main", "--pr-summary", str(md))
+        text = md.read_text("utf-8")
+        self.assertTrue(text.startswith("<!-- code-atlas -->"))
+        self.assertIn("`web/lib/cart.ts`", text)
+        self.assertIn("`web/tests/cart.test.ts`", text)
+
+
+class RenderTests(Base):
+    def test_render_en_ar_and_safe_embedding(self):
+        self.scan()
+        gp = self.repo / ".code-atlas/graph.json"
+        g = json.loads(gp.read_text("utf-8"))
+        g["files"]["web/lib/cart.ts"]["notes"] = {"en": "</script><img src=x onerror=alert(1)>"}
+        gp.write_text(json.dumps(g), "utf-8")
+        for lang in ("en", "ar"):
+            run([*PY, "render", "--root", str(self.repo), "--lang", lang])
+            html = (self.repo / ".code-atlas/atlas.html").read_text("utf-8")
+            self.assertNotIn("/*__ATLAS_DATA__*/null", html)
+            self.assertEqual(html.count("</script>"), 1)
+            md = (self.repo / "CODE_ATLAS.md").read_text("utf-8")
+            self.assertIn("```mermaid", md)
+        self.assertIn("أطلس الكود", md)
+        if NODE:
+            js = html.split("<script>")[1].split("</script>")[0]
+            p = self.tmp / "v.js"
+            p.write_text(js, "utf-8")
+            run([NODE, "--check", str(p)])
+
+
+@unittest.skipUnless(NODE, "node required")
+class ParityTests(Base):
+    def test_python_and_node_produce_identical_graphs(self):
+        self.scan(PY)
+        a = normalized(self.repo / ".code-atlas/graph.json")
+        shutil.rmtree(self.repo / ".code-atlas")
+        self.scan(JS)
+        b = normalized(self.repo / ".code-atlas/graph.json")
+        self.assertEqual(a, b)
+
+    def test_node_commands(self):
+        self.scan(JS)
+        res = json.loads(run([*JS, "impact", "format.ts", "--root", str(self.repo), "--json"]).stdout)
+        self.assertIn("web/tests/cart.test.ts", res["tests"])
+        run([*JS, "render", "--root", str(self.repo), "--lang", "ar"])
+        self.assertTrue((self.repo / ".code-atlas/atlas.html").is_file())
+
+
+@unittest.skipIf(os.name == "nt" or not GIT or not shutil.which("bash"), "bash + git required")
+class HookTests(Base):
+    def test_hook_keeps_existing_and_is_idempotent(self):
+        hook = self.repo / ".git/hooks/post-commit"
+        hook.write_text("#!/bin/sh\necho mine\n", "utf-8")
+        for _ in range(2):
+            run(["bash", str(SKILL / "scripts/install_hooks.sh")], cwd=self.repo)
+        text = hook.read_text("utf-8")
+        self.assertIn("echo mine", text)
+        self.assertEqual(text.count("# >>> code-atlas >>>"), 1)
+        run(["bash", str(SKILL / "scripts/install_hooks.sh"), "--uninstall"], cwd=self.repo)
+        self.assertEqual(hook.read_text("utf-8"), "#!/bin/sh\necho mine\n")
+
+    def test_hook_works_in_worktree(self):
+        wt = self.tmp / "wt"
+        git(self.repo, "worktree", "add", "-q", str(wt))
+        run(["bash", str(SKILL / "scripts/install_hooks.sh")], cwd=wt)
+
+
+class SkillMetadataTests(unittest.TestCase):
+    def test_frontmatter(self):
+        text = (SKILL / "SKILL.md").read_text("utf-8")
+        self.assertTrue(text.startswith("---\n"))
+        fm = text.split("---\n")[1]
+        meta = dict(line.split(": ", 1) for line in fm.splitlines() if ": " in line and not line.startswith(" "))
+        self.assertEqual(meta["name"], "code-atlas")
+        self.assertEqual(SKILL.name, meta["name"])
+        self.assertLessEqual(len(meta["description"]), 1024)
+        self.assertLess(len(text.splitlines()), 500)
+
+
+if __name__ == "__main__":
+    unittest.main()
