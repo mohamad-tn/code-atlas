@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SCHEMA = "3.0.0"
 MAX_BYTES = 1_000_000
 IGNORE_DIRS = {".git", ".code-atlas", "node_modules", "bin", "obj", "dist", "build", "out", "target",
@@ -360,6 +360,35 @@ def impacted_of_one(rev, t, depth):
     return seen - {t}
 
 
+def git_churn(root, days=90):
+    """Commits touching each file in the last `days` days (0 outside git or in shallow history)."""
+    try:
+        out = subprocess.run(["git", "-C", str(root), "log", "--since=%d.days.ago" % days, "--no-merges",
+                              "--format=", "--name-only"], capture_output=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    counts = {}
+    for line in out.stdout.decode("utf-8", "replace").splitlines():
+        if line:
+            counts[line] = counts.get(line, 0) + 1
+    return counts
+
+
+def risk_of(graph, targets, churn, depth=3):
+    """Per-file risk 0-100 = reach (0-50) + churn (0-30) + untested (0 or 20). See references/risk-score.md."""
+    out = []
+    for t in targets:
+        imp = impact_of(graph, [t], depth)
+        reach = min(len(imp["impacted"]), 50)
+        c = churn.get(t, 0)
+        untested = bool(imp["untested_targets"])
+        score = reach + (30 * min(c, 20)) // 20 + (20 if untested else 0)
+        level = "high" if score >= 60 else "medium" if score >= 30 else "low"
+        out.append({"file": t, "score": score, "level": level, "impacted": len(imp["impacted"]),
+                    "churn_90d": c, "tested": not untested})
+    return sorted(out, key=lambda r: (-r["score"], r["file"]))
+
+
 def cmd_scan(root, args):
     d = atlas_dir(root)
     graph = load_graph(root)
@@ -392,9 +421,10 @@ def cmd_scan(root, args):
     changed = git_changed(root, args.since) if args.since else added + modified
     changed_code = [c for c in changed if c in nodes]
     imp = impact_of(graph, changed_code, args.depth)
+    risk = risk_of(graph, changed_code, git_churn(root), args.depth)
     delta = {"since": args.since or "last-scan", "changed": changed_code,
              "deleted": deleted if not args.since else [c for c in changed if c not in nodes and c in old],
-             "files": {f: public_node(nodes[f]) for f in changed_code}, "impact": imp}
+             "files": {f: public_node(nodes[f]) for f in changed_code}, "impact": imp, "risk": risk}
     write_json(d / "graph.json", graph)
     write_json(d / "delta-pending.json", delta)
     if args.pr_summary:
@@ -424,6 +454,14 @@ def pr_markdown(graph, delta):
     L = ["<!-- code-atlas -->", "### Code Atlas impact report", "",
          "Changed code files: **%d** · impacted files: **%d** · tests to run: **%d**" % (
              len(delta["changed"]), len(imp["impacted"]), len(imp["tests"])), ""]
+    risk = delta.get("risk", [])
+    if risk:
+        top = risk[0]
+        L += ["**Risk: %s** (highest score %d/100)" % (top["level"].upper(), top["score"]), "",
+              "| File | Risk | Impacted | Commits (90d) | Reached by tests |", "| --- | --- | --- | --- | --- |"]
+        L += ["| %s | %s %d | %d | %d | %s |" % (md_code(r["file"]), r["level"], r["score"], r["impacted"], r["churn_90d"],
+                                              "yes" if r["tested"] else "**no**") for r in risk[:20]]
+        L.append("")
     if imp["impacted"]:
         L += ["<details><summary>Impacted files (reverse dependencies)</summary>", ""]
         L += ["- %s (distance %d)" % (md_code(i["file"]), i["distance"]) for i in imp["impacted"][:100]]
@@ -435,7 +473,7 @@ def pr_markdown(graph, delta):
     drift = [(f, w) for f in delta["changed"] for w in graph["files"][f].get("drift", [])]
     if drift:
         L += ["**Architecture drift:**", ""] + ["- %s: %s" % (md_code(f), w) for f, w in drift] + [""]
-    L.append("<sub>Static analysis by code-atlas %s; edges are best-effort (imports, C# type references, events).</sub>" % VERSION)
+    L.append("<sub>Static analysis by code-atlas %s; edges are best-effort (imports, C# type references, events). Risk = reach + churn + untested, see [risk-score.md](https://github.com/mohamad-tn/code-atlas/blob/main/skills/code-atlas/references/risk-score.md).</sub>" % VERSION)
     return "\n".join(L) + "\n"
 
 

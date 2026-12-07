@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
@@ -291,6 +291,25 @@ function impactOf(graph, targets, depth = 3) {
     tests: uniqSorted(tests), untested_targets: untested };
 }
 
+function gitChurn(root, days = 90) {
+  let out;
+  try { out = execFileSync('git', ['-C', root, 'log', `--since=${days}.days.ago`, '--no-merges', '--format=', '--name-only'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 }); } catch { return {}; }
+  const counts = {};
+  for (const line of out.toString('utf8').split(/\r?\n/)) if (line) counts[line] = (counts[line] || 0) + 1;
+  return counts;
+}
+
+function riskOf(graph, targets, churn, depth = 3) {
+  const out = targets.map(t => {
+    const imp = impactOf(graph, [t], depth);
+    const reach = Math.min(imp.impacted.length, 50), c = churn[t] || 0, untested = imp.untested_targets.length > 0;
+    const score = reach + Math.floor((30 * Math.min(c, 20)) / 20) + (untested ? 20 : 0);
+    const level = score >= 60 ? 'high' : score >= 30 ? 'medium' : 'low';
+    return { file: t, score, level, impacted: imp.impacted.length, churn_90d: c, tested: !untested };
+  });
+  return out.sort((a, b) => b.score - a.score || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+}
+
 const publicNode = n => Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'words' && k !== 'sha256'));
 function writeJson(p, obj) { const tmp = p + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', 'utf8'); fs.renameSync(tmp, p); }
 const mdCode = s => '`' + s.replaceAll('`', "'") + '`';
@@ -299,12 +318,18 @@ function prMarkdown(graph, delta) {
   const imp = delta.impact;
   const L = ['<!-- code-atlas -->', '### Code Atlas impact report', '',
     `Changed code files: **${delta.changed.length}** · impacted files: **${imp.impacted.length}** · tests to run: **${imp.tests.length}**`, ''];
+  const risk = delta.risk || [];
+  if (risk.length) {
+    L.push(`**Risk: ${risk[0].level.toUpperCase()}** (highest score ${risk[0].score}/100)`, '',
+      '| File | Risk | Impacted | Commits (90d) | Reached by tests |', '| --- | --- | --- | --- | --- |',
+      ...risk.slice(0, 20).map(r => `| ${mdCode(r.file)} | ${r.level} ${r.score} | ${r.impacted} | ${r.churn_90d} | ${r.tested ? 'yes' : '**no**'} |`), '');
+  }
   if (imp.impacted.length) L.push('<details><summary>Impacted files (reverse dependencies)</summary>', '', ...imp.impacted.slice(0, 100).map(i => `- ${mdCode(i.file)} (distance ${i.distance})`), '', '</details>', '');
   if (imp.tests.length) L.push('**Tests to run:**', '', ...imp.tests.slice(0, 50).map(t => '- ' + mdCode(t)), '');
   if (imp.untested_targets.length) L.push('**Changed files with no test reaching them:**', '', ...imp.untested_targets.slice(0, 50).map(t => '- ' + mdCode(t)), '');
   const drift = delta.changed.flatMap(f => (graph.files[f].drift || []).map(w => [f, w]));
   if (drift.length) L.push('**Architecture drift:**', '', ...drift.map(([f, w]) => `- ${mdCode(f)}: ${w}`), '');
-  L.push(`<sub>Static analysis by code-atlas ${VERSION}; edges are best-effort (imports, C# type references, events).</sub>`);
+  L.push(`<sub>Static analysis by code-atlas ${VERSION}; edges are best-effort (imports, C# type references, events). Risk = reach + churn + untested, see [risk-score.md](https://github.com/mohamad-tn/code-atlas/blob/main/skills/code-atlas/references/risk-score.md).</sub>`);
   return L.join('\n') + '\n';
 }
 
@@ -334,7 +359,7 @@ function cmdScan(root, a) {
   const changedCode = changed.filter(c => c in nodes);
   const delta = { since: a.since || 'last-scan', changed: changedCode,
     deleted: a.since ? changed.filter(c => !(c in nodes) && c in old) : deleted,
-    files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(graph, changedCode, a.depth) };
+    files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(graph, changedCode, a.depth), risk: riskOf(graph, changedCode, gitChurn(root), a.depth) };
   writeJson(path.join(d, 'graph.json'), graph);
   writeJson(path.join(d, 'delta-pending.json'), delta);
   if (a.prSummary) fs.writeFileSync(a.prSummary, prMarkdown(graph, delta), 'utf8');

@@ -231,5 +231,56 @@ class SkillMetadataTests(unittest.TestCase):
         self.assertLess(len(text.splitlines()), 500)
 
 
+
+class RiskTests(Base):
+    def test_risk_formula_and_pr_markdown(self):
+        self.scan()
+        if GIT:
+            git(self.repo, "checkout", "-qb", "feature")
+            (self.repo / "web/lib/format.ts").write_text(
+                "export function format(n: number) { return String(n); }\n", "utf-8")
+            git(self.repo, "commit", "-qam", "change")
+            md = self.tmp / "pr.md"
+            self.scan(PY, "--since", "main", "--pr-summary", str(md))
+            delta = json.loads((self.repo / ".code-atlas/delta-pending.json").read_text("utf-8"))
+            risk = delta["risk"]
+            self.assertEqual(len(risk), 1)
+            r = risk[0]
+            self.assertEqual(r["file"], "web/lib/format.ts")
+            # reach=2 (cart, checkout page), churn>=1, tested=True -> score = 2 + churn_pts
+            self.assertEqual(r["impacted"], 2)
+            self.assertTrue(r["tested"])
+            self.assertEqual(r["score"], 2 + (30 * min(r["churn_90d"], 20)) // 20)
+            self.assertEqual(r["level"], "low")
+            text = md.read_text("utf-8")
+            self.assertIn("**Risk: LOW**", text)
+            self.assertIn("`web/lib/format.ts`", text)
+            self.assertIn("risk-score.md", text)
+            # Node parity of PR markdown
+            if NODE:
+                shutil.rmtree(self.repo / ".code-atlas")
+                md2 = self.tmp / "pr2.md"
+                self.scan(JS, "--since", "main", "--pr-summary", str(md2))
+                # ignore timestamps by comparing risk rows only
+                d2 = json.loads((self.repo / ".code-atlas/delta-pending.json").read_text("utf-8"))
+                self.assertEqual(delta["risk"], d2["risk"])
+
+    def test_untested_adds_twenty(self):
+        self.scan()
+        res = json.loads(run([*PY, "impact", "svc/inventory/store.go", "--root", str(self.repo), "--json"]).stdout)
+        self.assertEqual(res["untested_targets"], ["svc/inventory/store.go"])
+        # force a fake delta-like risk via scanning after "touching" that file as modified is heavy;
+        # instead assert the documented formula components match impact_of for that target.
+        from pathlib import Path as P
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("atlas", SKILL / "scripts" / "atlas.py")
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        g = self.graph()
+        # graph from scan uses schema files key
+        g_wrap = {"files": g["files"], "edges": g["edges"]}
+        risk = mod.risk_of(g_wrap, ["svc/inventory/store.go"], {}, 3)[0]
+        self.assertEqual(risk["score"], risk["impacted"] + 20)
+        self.assertFalse(risk["tested"])
+
 if __name__ == "__main__":
     unittest.main()

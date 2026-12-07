@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          fetch-depth: 0
       - name: Build skill archive
         run: |
           cd skills && zip -qr "../code-atlas-skill-${GITHUB_REF_NAME}.zip" code-atlas
@@ -26,3 +26,7 @@ jobs:
           notes="$(awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]"{f=1;next} /^## \[/{f=0} f' CHANGELOG.md)"
           gh release create "$GITHUB_REF_NAME" code-atlas-skill-*.zip SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --title "Code Atlas $GITHUB_REF_NAME" --notes "$notes" --verify-tag
+          # Moving major tag so `uses: mohamad-tn/code-atlas@v1` tracks latest 1.x
+          major="v${GITHUB_REF_NAME#v}"; major="v${major%%.*}"
+          git tag -f "$major" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$major"

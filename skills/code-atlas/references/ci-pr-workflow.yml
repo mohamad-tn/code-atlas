@@ -1,6 +1,5 @@
-# Code Atlas PR impact report. Copy to .github/workflows/code-atlas.yml.
-# Set ATLAS_DIR to where you vendored the skill (folder that contains scripts/atlas.py).
-# Posts one sticky comment on same-repo PRs; on fork PRs (read-only token) it writes the job summary only.
+# Code Atlas PR impact. Copy to .github/workflows/code-atlas.yml (or call the Action directly).
+# Fork-safe: always writes the job summary; comments only on same-repo PRs.
 name: Code Atlas impact
 
 on:
@@ -15,9 +14,6 @@ concurrency:
   group: code-atlas-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-env:
-  ATLAS_DIR: .agents/skills/code-atlas
-
 jobs:
   impact:
     runs-on: ubuntu-latest
@@ -27,26 +23,4 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.x"
-      - name: Scan and compute impact of this PR
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 "$ATLAS_DIR/scripts/atlas.py" scan --since "$BASE_SHA" --pr-summary atlas-pr.md
-      - name: Job summary
-        run: cat atlas-pr.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Sticky PR comment (same-repo PRs only)
-        if: github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            --jq '[.[] | select(.body | startswith("<!-- code-atlas -->"))][0].id // empty')"
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@atlas-pr.md >/dev/null
-          else
-            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@atlas-pr.md >/dev/null
-          fi
+      - uses: mohamad-tn/code-atlas@v1
