@@ -2,6 +2,22 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-08
+
+### Added
+- Repository-orientation Markdown with clickable file and detected-symbol links; render also writes `CODE_ATLAS.html` at the repository root.
+- Windows CMD and PowerShell launchers, plus an npm CLI package installable directly from this GitHub repository.
+- More explicit onboarding and supported-language/framework documentation.
+
+### Fixed
+- GitHub Action `check_boundaries` now runs the boundary validator and requires a rules file when enabled.
+- CI and tests cover renderer parity and release-version consistency.
+
+### Changed
+- Interactive bilingual dashboard now adapts to phone and tablet widths; its context grouping matches the Markdown report.
+- Markdown context labels escape repository-derived markup, and Node handles special directory names such as `__proto__`.
+- Runtime and scan limitations documented as static, heuristic, and extension-specific.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added

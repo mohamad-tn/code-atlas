@@ -1,0 +1,24 @@
+{
+  "name": "code-atlas-repository",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Offline, dependency-aware code maps and impact analysis for AI coding agents.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "code-atlas": "skills/code-atlas/scripts/atlas.mjs"
+  },
+  "files": [
+    "skills/code-atlas/SKILL.md",
+    "skills/code-atlas/assets/atlas-viewer.html",
+    "skills/code-atlas/references/**",
+    "skills/code-atlas/scripts/atlas.mjs",
+    "skills/code-atlas/scripts/atlas.py",
+    "skills/code-atlas/scripts/atlas.cmd",
+    "skills/code-atlas/scripts/atlas.ps1",
+    "skills/code-atlas/scripts/install_hooks.sh",
+    "LICENSE"
+  ]
+}

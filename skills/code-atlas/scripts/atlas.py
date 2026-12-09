@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 SCHEMA = "3.0.0"
 MAX_BYTES = 1_000_000
 IGNORE_DIRS = {".git", ".code-atlas", "node_modules", "bin", "obj", "dist", "build", "out", "target",
@@ -536,7 +536,7 @@ def norm_target(graph, target):
 
 def context_of(rel):
     parts = rel.split("/")
-    if len(parts) > 2 and parts[0] in ("apps", "packages", "services", "libs", "modules", "src", "cmd", "internal"):
+    if len(parts) > 2 and parts[0] in ("apps", "packages", "services", "libs", "modules", "src", "cmd", "internal", "web", "api", "admin", "svc", "py", "proto"):
         return parts[0] + "/" + parts[1]
     return parts[0] if len(parts) > 1 else "(root)"
 
@@ -655,50 +655,109 @@ def cmd_check(root, args):
 
 
 def cmd_render(root, args):
+    from urllib.parse import quote
     graph = need_graph(root)
-    t = T[args.lang]
     files, edges = graph["files"], graph["edges"]
-    ctx_edges = {}
-    for e in edges:
-        a, b = context_of(e["from"]), context_of(e["to"])
-        if a != b:
-            ctx_edges[(a, b)] = ctx_edges.get((a, b), 0) + 1
-    ids = {c: "c%d" % i for i, c in enumerate(sorted({context_of(f) for f in files}))}
-    indeg = {}
-    for e in edges:
-        indeg[e["to"]] = indeg.get(e["to"], 0) + 1
-    L = ["# " + t["title"], "", "> " + t["gen"] % (VERSION, graph["updated_at"]), "", "## " + t["stats"], "",
-         "- %s: %d" % (t["files"], len(files)), "- %s: %d" % (t["edges"], len(edges)), "", "## " + t["ctx"], "", "```mermaid", "graph LR"]
-    for c, i in ids.items():
-        L.append('  %s["%s"]' % (i, c.replace('"', "'")))
-    for (a, b), n in sorted(ctx_edges.items(), key=lambda x: -x[1])[:60]:
-        L.append("  %s -->|%d| %s" % (ids[a], n, ids[b]))
-    L += ["```", "", "## " + t["hot"], ""]
-    L += ["- %s — %d %s" % (md_code(f), n, t["dependents"]) for f, n in sorted(indeg.items(), key=lambda x: (-x[1], x[0]))[:15]] or [t["none"]]
-    ev = [e for e in edges if e["kind"] == "event"]
-    if ev:
-        L += ["", "## " + t["events"], ""] + ["- %s → %s (%s)" % (md_code(e["from"]), md_code(e["to"]), e["label"]) for e in ev[:50]]
-    L += ["", "## " + t["drift"], ""]
-    L += ["- %s: %s" % (md_code(f), w) for f in sorted(files) for w in files[f].get("drift", [])] or [t["none"]]
-    if graph.get("sessions"):
-        s = graph["sessions"][-1]
-        L += ["", "## %s (%s)" % (t["last"], s["at"]), ""]
-        for k in ("added", "modified", "deleted"):
-            if s[k]:
-                L.append("- %s: %s" % (t[k], ", ".join(md_code(x) for x in s[k][:30])))
-    noted = [(f, files[f]["notes"]) for f in sorted(files) if files[f].get("notes")]
-    if noted:
-        L += ["", "## " + t["notes"], ""] + ["- %s: %s" % (md_code(f), n.get(args.lang) or n.get("en") or "") for f, n in noted]
     out_md = root / args.out
-    out_md.write_text("\n".join(L) + "\n", "utf-8")
+    def link(rel, line=None):
+        target = os.path.relpath(root / rel, out_md.parent).replace(os.sep, "/")
+        target = quote(target, safe="/-_.~") + ("#L%d" % line if line else "")
+        return "[%s](%s)" % (md_code(rel), target)
+    def safe(value):
+        text = str(value).replace("\r", " ").replace("\n", " ")
+        for char, entity in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("|", "&#124;"),
+                             ("[", "&#91;"), ("]", "&#93;"), ("(", "&#40;"), (")", "&#41;"),
+                             ("`", "&#96;"), ("\\", "&#92;")):
+            text = text.replace(char, entity)
+        return text
+    def mermaid_label(value):
+        return (str(value).replace("\\", "/").replace("\r", " ").replace("\n", " ")
+                .replace('"', "'").replace("[", "(").replace("]", ")").replace("<", "(").replace(">", ")"))
+    contexts, context_edges, indeg, adjacency = {}, {}, {}, {}
+    for f in files:
+        contexts.setdefault(context_of(f), []).append(f)
+    for edge in edges:
+        src, dst = edge["from"], edge["to"]
+        indeg[dst] = indeg.get(dst, 0) + 1
+        adjacency.setdefault(src, []).append(dst)
+        a, b = context_of(src), context_of(dst)
+        if a != b:
+            context_edges[(a, b)] = context_edges.get((a, b), 0) + 1
+    tests = [f for f, node in files.items() if node.get("test")]
+    reached, seen, stack = set(), set(), list(tests)
+    while stack:
+        current = stack.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for dep in adjacency.get(current, []):
+            if not files.get(dep, {}).get("test"):
+                reached.add(dep)
+            if dep not in seen:
+                stack.append(dep)
+    if args.lang == "ar":
+        title = "دليل استكشاف المستودع — أطلس الكود"
+        intro = "خريطة بنيوية تقريبية للعلاقات المكتشفة. لا تستنتج المعنى التجاري ولا تثبت غياب علاقة لم تُكتشف."
+        lab = {"open":"افتح الخريطة التفاعلية", "start":"ابدأ من هنا", "ctx":"السياق", "count":"الملفات", "rels":"العلاقات العابرة للسياقات", "map":"خريطة السياقات", "hot":"ملفات محورية ورموزها", "deps":"اعتماد مكتشف", "symbols":"رموز مكتشفة", "events":"مسارات الأحداث", "tests":"الاختبارات وحدودها", "notests":"ملفات لا يصل إليها مسار اعتماد من اختبار مكتشف", "testnote":"هذه ليست نسبة تغطية. التحليل ساكن وتقريبي؛ تحقق من المصدر والاختبارات الفعلية.", "warnings":"تنبيهات تقريبية", "changes":"آخر تغييرات سجلها المسح", "added":"أُضيف", "modified":"عُدّل", "deleted":"حُذف", "none":"لم يُكتشف شيء.", "files":"ملفات المصدر", "edges":"العلاقات", "contexts":"السياقات", "testfiles":"ملفات الاختبار"}
+    else:
+        title = "Repository orientation — Code Atlas"
+        intro = "A best-effort structural map of detected relationships. It does not infer business meaning or prove that an undetected relationship is absent."
+        lab = {"open":"Open the interactive map", "start":"Start here", "ctx":"Context", "count":"Files", "rels":"Cross-context relationships", "map":"Context map", "hot":"Architectural hotspots and symbols", "deps":"detected dependents", "symbols":"Detected symbols", "events":"Event flows", "tests":"Tests and limits", "notests":"Files not reachable from a detected test dependency path", "testnote":"This is not a coverage percentage. Analysis is static and heuristic; verify source and actual test results.", "warnings":"Heuristic warnings", "changes":"Last changes recorded by scan", "added":"Added", "modified":"Modified", "deleted":"Deleted", "none":"None detected.", "files":"Source files", "edges":"Relationships", "contexts":"Contexts", "testfiles":"Test files"}
+    html_link = quote(os.path.relpath(root / "CODE_ATLAS.html", out_md.parent).replace(os.sep, "/"), safe="/-_.~")
+    md = ["# " + title, "", "> Code Atlas %s · %s" % (VERSION, graph["updated_at"]), "", intro, "", "[%s](%s)" % (lab["open"], html_link), "", "## " + lab["start"], "", "| %s | %s | %s |" % (lab["ctx"], lab["count"], lab["rels"]), "| --- | ---: | ---: |"]
+    for ctx, members in sorted(contexts.items(), key=lambda pair: (-len(pair[1]), pair[0]))[:40]:
+        rel_count = sum(n for (a, b), n in context_edges.items() if a == ctx or b == ctx)
+        md.append("| %s | %d | %d |" % (safe(ctx), len(members), rel_count))
+    md += ["", "## " + lab["map"], "", "```mermaid", "graph LR"]
+    ids = {ctx: "c%d" % i for i, ctx in enumerate(sorted(contexts))}
+    for ctx, node_id in ids.items():
+        md.append('  %s["%s"]' % (node_id, mermaid_label(ctx)))
+    for (src, dst), count in sorted(context_edges.items(), key=lambda pair: (-pair[1], pair[0]))[:80]:
+        md.append("  %s -->|%d| %s" % (ids[src], count, ids[dst]))
+    md += ["```", "", "## " + lab["hot"], ""]
+    hot = sorted(((f, n) for f, n in indeg.items() if not files.get(f, {}).get("test")), key=lambda pair: (-pair[1], pair[0]))[:25]
+    for f, count in hot:
+        syms = files.get(f, {}).get("symbols", [])[:5]
+        symbol_links = ", ".join("%s (`%s`)" % (link(f, sym["line"]), safe(sym["name"])) for sym in syms)
+        md.append("- %s — %d %s%s" % (link(f), count, lab["deps"], ("; " + lab["symbols"] + ": " + symbol_links) if symbol_links else ""))
+    if not hot:
+        md.append(lab["none"])
+    events = [e for e in edges if e["kind"] == "event"]
+    md += ["", "## " + lab["events"], ""]
+    md += ["- %s → %s (`%s`)" % (link(e["from"]), link(e["to"]), safe(e.get("label") or "event")) for e in events[:80]] or [lab["none"]]
+    untested = sorted(f for f, node in files.items() if not node.get("test") and f not in reached)
+    md += ["", "## " + lab["tests"], "", lab["testnote"], ""]
+    if untested:
+        md.append("**%s:** %s" % (lab["notests"], ", ".join(link(f) for f in untested[:60])))
+        if len(untested) > 60:
+            md.append("… (+%d)" % (len(untested) - 60))
+    else:
+        md.append(lab["none"])
+    warnings = [(f, warning) for f in sorted(files) for warning in files[f].get("drift", [])]
+    md += ["", "## " + lab["warnings"], ""]
+    md += ["- %s: %s" % (link(f), safe(warning)) for f, warning in warnings[:100]] or [lab["none"]]
+    sessions = graph.get("sessions") or []
+    md += ["", "## " + lab["changes"], ""]
+    if sessions:
+        snap = sessions[-1]
+        for key in ("added", "modified", "deleted"):
+            changed = snap.get(key, [])
+            if changed:
+                values = [link(f) if f in files else md_code(f) for f in changed[:100]]
+                md.append("- **%s:** %s" % (lab[key], ", ".join(values)))
+    else:
+        md.append(lab["none"])
+    out_md.parent.mkdir(parents=True, exist_ok=True)
+    out_md.write_text("\n".join(md) + "\n", "utf-8")
     tpl = (Path(__file__).resolve().parent.parent / "assets" / "atlas-viewer.html").read_text("utf-8")
     non_tests = [f for f, n in files.items() if not n.get("test")]
     data = {"lang": args.lang, "graph": {k: graph[k] for k in ("tool", "updated_at", "stats", "edges", "sessions")},
-            "files": {f: public_node(n) for f, n in files.items()},
-            "risk": risk_of(graph, non_tests, git_churn(root), args.depth)}
+            "files": {f: public_node(n) for f, n in files.items()}, "risk": risk_of(graph, non_tests, git_churn(root), args.depth)}
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    (atlas_dir(root) / "atlas.html").write_text(tpl.replace("/*__ATLAS_DATA__*/null", blob), "utf-8")
-    print("[code-atlas] wrote %s and .code-atlas/atlas.html" % args.out)
+    html_text = tpl.replace("/*__ATLAS_DATA__*/null", blob)
+    (atlas_dir(root) / "atlas.html").write_text(html_text, "utf-8")
+    (root / "CODE_ATLAS.html").write_text(html_text, "utf-8")
+    print("[code-atlas] wrote %s, CODE_ATLAS.html and .code-atlas/atlas.html" % args.out)
     return 0
 
 

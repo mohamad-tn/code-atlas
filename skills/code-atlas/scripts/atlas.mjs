@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
@@ -405,7 +405,7 @@ function cmdSlice(root, a) {
 
 function contextOf(rel) {
   const p = rel.split('/');
-  if (p.length > 2 && ['apps', 'packages', 'services', 'libs', 'modules', 'src', 'cmd', 'internal'].includes(p[0])) return p[0] + '/' + p[1];
+  if (p.length > 2 && ['apps', 'packages', 'services', 'libs', 'modules', 'src', 'cmd', 'internal', 'web', 'api', 'admin', 'svc', 'py', 'proto'].includes(p[0])) return p[0] + '/' + p[1];
   return p.length > 1 ? p[0] : '(root)';
 }
 
@@ -496,45 +496,95 @@ function cmdCheck(root, a) {
 }
 
 function cmdRender(root, a) {
-  const graph = needGraph(root), t = T[a.lang], files = graph.files, edges = graph.edges;
-  const ctxEdges = new Map(), indeg = {};
-  for (const e of edges) {
-    const x = contextOf(e.from), y = contextOf(e.to);
-    if (x !== y) { const k = x + '\0' + y; ctxEdges.set(k, (ctxEdges.get(k) || 0) + 1); }
-    indeg[e.to] = (indeg[e.to] || 0) + 1;
+  const graph = needGraph(root), files = graph.files, edges = graph.edges;
+  const outMd = path.resolve(root, a.out);
+  const encodePath = value => value.split('/').map(part => encodeURIComponent(part).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())).join('/');
+  const link = (rel, line) => {
+    const target = path.relative(path.dirname(outMd), path.join(root, rel)).split(path.sep).join('/');
+    return `[${mdCode(rel)}](${encodePath(target)}${line ? '#L' + line : ''})`;
+  };
+  const safe = value => String(value).replace(/[\r\n]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\|/g, '&#124;').replace(/\[/g, '&#91;').replace(/\]/g, '&#93;').replace(/\(/g, '&#40;').replace(/\)/g, '&#41;').replace(/`/g, '&#96;').replace(/\\/g, '&#92;');
+  const mermaidLabel = value => String(value).replace(/\\/g, '/').replace(/[\r\n]/g, ' ').replace(/"/g, "'").replace(/\[/g, '(').replace(/\]/g, ')').replace(/</g, '(').replace(/>/g, ')');
+  const contexts = Object.create(null), contextEdges = new Map(), indeg = {}, adjacency = {};
+  for (const f of Object.keys(files)) (contexts[contextOf(f)] ||= []).push(f);
+  for (const edge of edges) {
+    const src = edge.from, dst = edge.to;
+    indeg[dst] = (indeg[dst] || 0) + 1;
+    (adjacency[src] ||= []).push(dst);
+    const x = contextOf(src), y = contextOf(dst);
+    if (x !== y) { const key = x + '\0' + y; contextEdges.set(key, (contextEdges.get(key) || 0) + 1); }
   }
-  const ids = {}; uniqSorted(Object.keys(files).map(contextOf)).forEach((c, i) => { ids[c] = 'c' + i; });
-  const fmt = (s, ...v) => { let i = 0; return s.replace(/%s/g, () => v[i++]); };
-  const L = ['# ' + t.title, '', '> ' + fmt(t.gen, VERSION, graph.updated_at), '', '## ' + t.stats, '',
-    `- ${t.files}: ${Object.keys(files).length}`, `- ${t.edges}: ${edges.length}`, '', '## ' + t.ctx, '', '```mermaid', 'graph LR'];
-  for (const [c, i] of Object.entries(ids)) L.push(`  ${i}["${c.replaceAll('"', "'")}"]`);
-  const sortedCtx = [...ctxEdges.entries()].sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).slice(0, 60);
-  for (const [k, n] of sortedCtx) { const [x, y] = k.split('\0'); L.push(`  ${ids[x]} -->|${n}| ${ids[y]}`); }
-  L.push('```', '', '## ' + t.hot, '');
-  const hot = Object.entries(indeg).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).slice(0, 15);
-  L.push(...(hot.length ? hot.map(([f, n]) => `- ${mdCode(f)} — ${n} ${t.dependents}`) : [t.none]));
-  const ev = edges.filter(e => e.kind === 'event');
-  if (ev.length) L.push('', '## ' + t.events, '', ...ev.slice(0, 50).map(e => `- ${mdCode(e.from)} → ${mdCode(e.to)} (${e.label})`));
-  L.push('', '## ' + t.drift, '');
-  const drift = Object.keys(files).sort().flatMap(f => (files[f].drift || []).map(w => `- ${mdCode(f)}: ${w}`));
-  L.push(...(drift.length ? drift : [t.none]));
-  const s = (graph.sessions || []).slice(-1)[0];
-  if (s) {
-    L.push('', `## ${t.last} (${s.at})`, '');
-    for (const k of ['added', 'modified', 'deleted']) if (s[k].length) L.push(`- ${t[k]}: ${s[k].slice(0, 30).map(mdCode).join(', ')}`);
+  const tests = Object.keys(files).filter(f => files[f].test), reached = new Set(), seen = new Set(), stack = [...tests];
+  while (stack.length) {
+    const current = stack.pop();
+    if (seen.has(current)) continue;
+    seen.add(current);
+    for (const dep of adjacency[current] || []) {
+      if (!files[dep]?.test) reached.add(dep);
+      if (!seen.has(dep)) stack.push(dep);
+    }
   }
-  const noted = Object.keys(files).sort().filter(f => files[f].notes && Object.keys(files[f].notes).length);
-  if (noted.length) L.push('', '## ' + t.notes, '', ...noted.map(f => `- ${mdCode(f)}: ${files[f].notes[a.lang] || files[f].notes.en || ''}`));
-  fs.writeFileSync(path.join(root, a.out), L.join('\n') + '\n', 'utf8');
+  let title, intro, lab;
+  if (a.lang === 'ar') {
+    title = 'دليل استكشاف المستودع — أطلس الكود';
+    intro = 'خريطة بنيوية تقريبية للعلاقات المكتشفة. لا تستنتج المعنى التجاري ولا تثبت غياب علاقة لم تُكتشف.';
+    lab = { open: 'افتح الخريطة التفاعلية', start: 'ابدأ من هنا', ctx: 'السياق', count: 'الملفات', rels: 'العلاقات العابرة للسياقات', map: 'خريطة السياقات', hot: 'ملفات محورية ورموزها', deps: 'اعتماد مكتشف', symbols: 'رموز مكتشفة', events: 'مسارات الأحداث', tests: 'الاختبارات وحدودها', notests: 'ملفات لا يصل إليها مسار اعتماد من اختبار مكتشف', testnote: 'هذه ليست نسبة تغطية. التحليل ساكن وتقريبي؛ تحقق من المصدر والاختبارات الفعلية.', warnings: 'تنبيهات تقريبية', changes: 'آخر تغييرات سجلها المسح', added: 'أُضيف', modified: 'عُدّل', deleted: 'حُذف', none: 'لم يُكتشف شيء.', files: 'ملفات المصدر', edges: 'العلاقات', contexts: 'السياقات', testfiles: 'ملفات الاختبار' };
+  } else {
+    title = 'Repository orientation — Code Atlas';
+    intro = 'A best-effort structural map of detected relationships. It does not infer business meaning or prove that an undetected relationship is absent.';
+    lab = { open: 'Open the interactive map', start: 'Start here', ctx: 'Context', count: 'Files', rels: 'Cross-context relationships', map: 'Context map', hot: 'Architectural hotspots and symbols', deps: 'detected dependents', symbols: 'Detected symbols', events: 'Event flows', tests: 'Tests and limits', notests: 'Files not reachable from a detected test dependency path', testnote: 'This is not a coverage percentage. Analysis is static and heuristic; verify source and actual test results.', warnings: 'Heuristic warnings', changes: 'Last changes recorded by scan', added: 'Added', modified: 'Modified', deleted: 'Deleted', none: 'None detected.', files: 'Source files', edges: 'Relationships', contexts: 'Contexts', testfiles: 'Test files' };
+  }
+  const htmlLink = encodePath(path.relative(path.dirname(outMd), path.join(root, 'CODE_ATLAS.html')).split(path.sep).join('/'));
+  const L = ['# ' + title, '', `> Code Atlas ${VERSION} · ${graph.updated_at}`, '', intro, '', `[${lab.open}](${htmlLink})`, '', '## ' + lab.start, '', `| ${lab.ctx} | ${lab.count} | ${lab.rels} |`, '| --- | ---: | ---: |'];
+  for (const [ctx, members] of Object.entries(contexts).sort((x, y) => y[1].length - x[1].length || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).slice(0, 40)) {
+    let relCount = 0;
+    for (const [key, n] of contextEdges) { const [src, dst] = key.split('\0'); if (src === ctx || dst === ctx) relCount += n; }
+    L.push(`| ${safe(ctx)} | ${members.length} | ${relCount} |`);
+  }
+  L.push('', '## ' + lab.map, '', '```mermaid', 'graph LR');
+  const ids = Object.create(null); [...new Set(Object.keys(contexts))].sort().forEach((ctx, i) => { ids[ctx] = 'c' + i; });
+  for (const [ctx, id] of Object.entries(ids)) L.push(`  ${id}["${mermaidLabel(ctx)}"]`);
+  const sortedCtx = [...contextEdges.entries()].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).slice(0, 80);
+  for (const [key, n] of sortedCtx) { const [src, dst] = key.split('\0'); L.push(`  ${ids[src]} -->|${n}| ${ids[dst]}`); }
+  L.push('```', '', '## ' + lab.hot, '');
+  const hot = Object.entries(indeg).filter(([f]) => !files[f]?.test).sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).slice(0, 25);
+  for (const [f, count] of hot) {
+    const syms = (files[f]?.symbols || []).slice(0, 5);
+    const symbolLinks = syms.map(sym => `${link(f, sym.line)} (\`${safe(sym.name)}\`)`).join(', ');
+    L.push(`- ${link(f)} — ${count} ${lab.deps}${symbolLinks ? '; ' + lab.symbols + ': ' + symbolLinks : ''}`);
+  }
+  if (!hot.length) L.push(lab.none);
+  const events = edges.filter(e => e.kind === 'event');
+  L.push('', '## ' + lab.events, '');
+  L.push(...(events.length ? events.slice(0, 80).map(e => `- ${link(e.from)} → ${link(e.to)} (\`${safe(e.label || 'event')}\`)`) : [lab.none]));
+  const untested = Object.keys(files).filter(f => !files[f].test && !reached.has(f)).sort();
+  L.push('', '## ' + lab.tests, '', lab.testnote, '');
+  if (untested.length) { L.push(`**${lab.notests}:** ${untested.slice(0, 60).map(f => link(f)).join(', ')}`); if (untested.length > 60) L.push(`… (+${untested.length - 60})`); }
+  else L.push(lab.none);
+  const warnings = Object.keys(files).sort().flatMap(f => (files[f].drift || []).map(w => `- ${link(f)}: ${safe(w)}`));
+  L.push('', '## ' + lab.warnings, '', ...(warnings.length ? warnings.slice(0, 100) : [lab.none]));
+  const snap = (graph.sessions || []).slice(-1)[0];
+  L.push('', '## ' + lab.changes, '');
+  if (snap) {
+    let hasChanges = false;
+    for (const key of ['added', 'modified', 'deleted']) if (snap[key].length) {
+      hasChanges = true;
+      L.push(`- **${lab[key]}:** ${snap[key].slice(0, 100).map(f => f in files ? link(f) : mdCode(f)).join(', ')}`);
+    }
+    if (!hasChanges) L.push(lab.none);
+  } else L.push(lab.none);
+  fs.mkdirSync(path.dirname(outMd), { recursive: true });
+  fs.writeFileSync(outMd, L.join('\n') + '\n', 'utf8');
   const here = path.dirname(fileURLToPath(import.meta.url));
   const tpl = fs.readFileSync(path.join(here, '..', 'assets', 'atlas-viewer.html'), 'utf8');
   const nonTests = Object.keys(files).filter(f => !files[f].test);
   const data = { lang: a.lang, graph: { tool: graph.tool, updated_at: graph.updated_at, stats: graph.stats, edges: graph.edges, sessions: graph.sessions },
-    files: Object.fromEntries(Object.entries(files).map(([f, n]) => [f, publicNode(n)])),
-    risk: riskOf(graph, nonTests, gitChurn(root), a.depth) };
+    files: Object.fromEntries(Object.entries(files).map(([f, n]) => [f, publicNode(n)])), risk: riskOf(graph, nonTests, gitChurn(root), a.depth) };
   const blob = JSON.stringify(data).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
-  fs.writeFileSync(path.join(atlasDir(root), 'atlas.html'), tpl.replace('/*__ATLAS_DATA__*/null', () => blob), 'utf8');
-  console.log(`[code-atlas] wrote ${a.out} and .code-atlas/atlas.html`);
+  const html = tpl.replace('/*__ATLAS_DATA__*/null', () => blob);
+  fs.writeFileSync(path.join(atlasDir(root), 'atlas.html'), html, 'utf8');
+  fs.writeFileSync(path.join(root, 'CODE_ATLAS.html'), html, 'utf8');
+  console.log(`[code-atlas] wrote ${a.out}, CODE_ATLAS.html and .code-atlas/atlas.html`);
 }
 
 function parseArgs(argv) {
