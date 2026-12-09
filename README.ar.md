@@ -24,8 +24,11 @@
 | **قواعد الحدود (CI)** | ملف `code-atlas.boundaries.json`: الطبقة X لا تعتمد على Y؛ الأمر `check` يفشل عند المخالفة |
 | **تقارير** | ملف `CODE_ATLAS.md` بمخططات Mermaid، ولوحة تفاعلية دون إنترنت بالعربية والإنجليزية مع عدسات الأدوار وخريطة سياقات حقيقية ومحاكاة نطاق التأثير ورادار مخاطر |
 
-اللغات والأطر: TypeScript وJavaScript وNext.js وAngular وReact وPython وC# و.NET وABP وGo وProtobuf.
-نسختا Python وNode.js تُخرجان الخريطة نفسها بايتاً ببايت، ويتحقق من ذلك الفحص الآلي على لينكس وماك وويندوز.
+يمسح المحلل ملفات `.py` و`.ts` و`.tsx` و`.mts` و`.cts` و`.js` و`.jsx` و`.mjs` و`.cjs` و`.cs` و`.go` و`.proto`.
+أسماء Next.js وAngular وReact وNode وASP.NET وABP تقديرية وتُستنتج من الاستيرادات أو الأنماط النصية، وليست تحليلاً دلالياً للمشروع.
+راجع [تفاصيل المحللات وحدودها](skills/code-atlas/references/framework-adapters.md).
+
+جرّب [لوحة الديمو التفاعلية](https://mohamad-tn.github.io/code-atlas/demo/) أو راجع [تقارير المثال](examples/polyglot/).
 
 ## التثبيت
 
@@ -39,33 +42,57 @@
 | Codex | انسخ المجلد إلى `~/.codex/skills/code-atlas` |
 | GitHub Copilot | انسخ المجلد إلى `.github/skills/code-atlas` |
 
+لا يشترط وجود تعديل أو طلب دمج للاستكشاف. شغّل المسح ثم أنشئ التقرير، واطلب من الوكيل شرح السياقات والملفات المحورية والعلاقات المكتشفة.
+
 ثم اسأل الوكيل: «ما الذي يتأثر إذا عدّلت `OrderAppService`؟» أو «لخّص ما تغيّر في هذه الجلسة وماذا يجب أن يختبر فريق الجودة».
 
 ## الاستخدام دون وكيل
 
-```bash
-A=skills/code-atlas/scripts
-python3 $A/atlas.py scan   --root .
-python3 $A/atlas.py impact src/lib/cart.ts --root .
-python3 $A/atlas.py render --root . --lang ar
-python3 $A/atlas.py check  --root .
+تحتاج الواجهة إلى Node.js 18+ أو Python 3.10+، ولا تحتاج اعتماديات إضافية. يمكن تثبيت واجهة CLI من وسم GitHub عبر npm؛ المشروع غير منشور في سجل npm:
+
+```sh
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.0
+code-atlas scan --root .
+code-atlas render --root .
 ```
 
-خطاف ما بعد الإيداع اختياري: `bash $A/install_hooks.sh`. لا يحذف أي خطاف موجود، ويُزال بالأمر `--uninstall`.
+أو شغّل الملفات مباشرة من نسخة المستودع:
+
+```sh
+A=skills/code-atlas/scripts
+python3 "$A/atlas.py" scan --root .       # أو: node "$A/atlas.mjs" scan --root .
+python3 "$A/atlas.py" impact src/lib/cart.ts --root .
+python3 "$A/atlas.py" slice src/lib/cart.ts --root .
+python3 "$A/atlas.py" render --root . --lang ar
+python3 "$A/atlas.py" check --root .
+python3 "$A/atlas.py" scan --root . --since origin/main --pr-summary atlas-pr.md
+```
+
+في CMD استخدم `skills\code-atlas\scripts\atlas.cmd scan --root .`. وفي PowerShell استخدم
+`& .\skills\code-atlas\scripts\atlas.ps1 scan --root .`. المشغّلان يفضّلان Node ثم يستخدمان Python عند غيابه.
+ينشئ `render` ملف `CODE_ATLAS.md` ولوحة ظاهرة باسم `CODE_ATLAS.html` ونسخة داخل `.code-atlas/atlas.html`.
+داخل مستودع Git يشمل المسح الملفات المتتبعة وغير المتجاهلة؛ وخارجه يستخدم جولة ملفات عادية. يتجاوز الروابط الرمزية
+ومجلدات البناء والملفات الأكبر من 1 ميغابايت.
+خطاف ما بعد الإيداع اختياري ومكتوب لـBash؛ ثبّته من Bash أو Git Bash بالأمر `bash "$A/install_hooks.sh"`.
+يحدّث الأطلس بعد الإيداع، ويحافظ على الخطاف الموجود ويدعم worktrees و`core.hooksPath`؛ ويزيل `--uninstall` كتلته فقط.
+مشغّلا CMD وPowerShell يشغّلان الأداة، لكنهما لا يثبتان الخطافات.
 
 **إجراء GitHub لطلبات الدمج:** أضف `- uses: mohamad-tn/code-atlas@v1` بعد checkout بعمق كامل.
-يعلّق على طلب الدمج بنطاق التأثير والاختبارات المطلوبة و**درجة مخاطر موثّقة** (الوصول + تكرار التعديل + غياب الاختبار).
+يعلّق على طلب الدمج بنطاق التأثير والاختبارات المطلوبة ودرجة مخاطر موثّقة. لتفعيل قواعد الحدود أضف `with: check_boundaries: true`، مع توفير `code-atlas.boundaries.json`.
 طلبات الدمج من النسخ المتفرعة تحصل على ملخص الوظيفة فقط دون تعليق.
 
 ## حدود صريحة
 
-- التحليل ثابت ويعتمد على أنماط نصية، وليس مترجماً. الاستيراد الديناميكي والحقن بالنص والانعكاس لا تُكتشف.
-- لا توجد نسب تغطية. «الاختبارات المطلوبة» تعني ملفات الاختبار التي تصل إلى التعديل عبر الخريطة.
+- تقتصر الملفات الممسوحة على الامتدادات المذكورة أعلاه والملفات التي لا تتجاوز 1 ميغابايت. لا تُحلل Java وRust وRuby وغيرها من اللغات غير المدرجة.
+- يكتشف المحلل الاستيرادات النسبية لـJS/TS ومسارات `paths` من ملف إعداد جذري واحد فقط. لا يحل حزم npm أو إعدادات المسارات المتداخلة.
+- علاقات Python محلية وتقريبية، وحزم Go تُحل داخل `go.mod` الجذري، واستيرادات Protobuf تُحل بمسارات الملف، ومراجع C# تُطابق أسماء الأنواع نصياً.
+- تصنيف الأطر لكل ملف تقديري. لا يكتشف المسارات الديناميكية أو الحقن النصي أو الانعكاس أو الكود المولّد.
+- لا توجد نسب تغطية. «الاختبارات المطلوبة» تعني ملفات الاختبار التي يصل إليها مسار اعتماد مكتشف.
 
 ## الخصوصية والأمان
 
 يعمل دون إنترنت، ولا يرسل أي بيانات. تحفظ الخريطة المسارات وأسماء الرموز وأرقام الأسطر فقط،
-**ولا تحفظ أسطر الكود أو النصوص الثابتة**، فلا تصل الأسرار إلى الأطلس. المجلد `.code-atlas/` مستثنى من git تلقائياً.
+**ولا تحفظ أسطر الكود أو النصوص الثابتة**. المجلدان `.code-atlas/` وملف `CODE_ATLAS.html` مستثنيان من git تلقائياً. تحتوي التقارير على أسماء الملفات والرموز؛ راجعها قبل مشاركتها.
 
 ## المساهمة
 

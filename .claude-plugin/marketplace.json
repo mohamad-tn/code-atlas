@@ -7,7 +7,7 @@
       "name": "code-atlas",
       "source": "./",
       "description": "Blast radius, tests to run and PR impact from a local dependency graph.",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "category": "development",
       "tags": ["impact-analysis", "dependency-graph", "code-review", "onboarding"]
     }

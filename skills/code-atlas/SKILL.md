@@ -1,20 +1,21 @@
 ---
 name: code-atlas
-description: Incremental, dependency-aware code map for AI coding agents. Use when the user asks what breaks if a file changes (blast radius / impact analysis), which tests to run for a change, what an agent session or PR changed, how features, files, services and events connect, to onboard someone to a codebase, or to keep a living CODE_ATLAS.md and interactive architecture map. Works offline with zero dependencies (Python 3.10+ or Node 18+) on TypeScript/JavaScript, Next.js, Angular, React, Python, C#/.NET/ABP, Go and Protobuf. Answers in English or Arabic.
+description: Offline, dependency-free code maps for AI coding agents. Use for repository onboarding even when no files changed, blast-radius analysis, test selection, session or PR summaries, and a living CODE_ATLAS.md plus interactive map. Runs on Python 3.10+ or Node.js 18+. Scans .py, .ts/.tsx/.mts/.cts, .js/.jsx/.mjs/.cjs, .cs, .go and .proto; framework labels are heuristic. English and Arabic.
 license: MIT
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   repository: https://github.com/mohamad-tn/code-atlas
 ---
 
 # Code Atlas
 
-Keep a local, incremental dependency graph in `.code-atlas/` and answer impact questions from it, so you read
-only the files that matter instead of the whole repository.
+Keep a local, incremental dependency graph in `.code-atlas/` and answer impact questions from it. The same map
+also supports first-day repository exploration and does not require pending changes or a PR.
 
-`SKILL_DIR` below is the folder that contains this file. Run commands from anywhere; pass the repo with `--root`.
-Use `python3 SKILL_DIR/scripts/atlas.py …`; if Python is missing use `node SKILL_DIR/scripts/atlas.mjs …` (same
-commands, same output).
+`SKILL_DIR` below is the folder that contains this file. Run commands from anywhere; pass the repository with `--root`.
+Use `node SKILL_DIR/scripts/atlas.mjs …` or `python3 SKILL_DIR/scripts/atlas.py …`; both implementations emit
+the same graph. From a GitHub clone, `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.0`
+installs the `code-atlas` Node CLI. Windows users can run `SKILL_DIR/scripts/atlas.cmd` or `atlas.ps1`.
 
 ## Language
 
@@ -30,10 +31,13 @@ Pass `--lang ar` to `render` for Arabic reports.
 | GitHub Action | `uses: mohamad-tn/code-atlas@v1` after a full-history checkout |
 | What breaks if X changes, which tests to run | `atlas.py impact path/or/file-name --root .` (`--json`, `--depth N`) |
 | Compact context before editing a file | `atlas.py slice path --root .` |
-| Human report + offline dashboard | `atlas.py render --root . --lang en` → `CODE_ATLAS.md`, `.code-atlas/atlas.html` |
+| Human report + offline dashboard | `atlas.py render --root . --lang en` → linked `CODE_ATLAS.md`, `CODE_ATLAS.html`, `.code-atlas/atlas.html` |
 | Fail on layer boundary violations | `atlas.py check --root .` (needs `code-atlas.boundaries.json`) |
 
 ## Workflow
+
+For onboarding, scan and render the repository even when there are no changes. Explain detected contexts, central files,
+symbols and event paths. Separate detected relationships from project meaning that still requires reading source.
 
 1. **Scan first, always.** Run `scan`. It prints `files / edges / reparsed`. It costs no model tokens.
 2. **Read only the delta.** Open `.code-atlas/delta-pending.json`: changed files, their symbols, and the precomputed
@@ -53,8 +57,9 @@ Pass `--lang ar` to `render` for Arabic reports.
 - Never paste whole files or the whole graph into the conversation; quote the few nodes you need.
 - Never invent edges, coverage or test results. If the graph does not show a link, say "not detected".
 - `drift` warnings are heuristics; confirm by reading the code before calling something a violation.
-- `.code-atlas/` ignores itself in git by default. Do not commit it unless the user asks.
-- Automation is opt-in: `scripts/install_hooks.sh` (post-commit refresh, keeps existing hooks; `--uninstall` removes it)
+- `.code-atlas/` and the root `CODE_ATLAS.html` are ignored by git by default. Do not commit them unless the user asks.
+- `scripts/install_hooks.sh` requires Bash (including Git Bash on Windows). CMD and PowerShell launchers run the CLI but do not install hooks.
+- Automation is opt-in: the Bash post-commit hook keeps existing hooks; `--uninstall` removes only its own block.
   and the GitHub Action `mohamad-tn/code-atlas@v1` (or `references/ci-pr-workflow.yml`). Ask before installing either.
 - Risk scores are `reach + churn + untested` (0–100). Quote the formula; never invent a different meaning.
 

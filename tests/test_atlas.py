@@ -15,6 +15,7 @@ NODE = shutil.which("node")
 JS = [NODE, str(SKILL / "scripts" / "atlas.mjs")] if NODE else None
 FIXTURE = HERE / "fixtures" / "polyglot"
 GIT = shutil.which("git")
+NPM = shutil.which("npm")
 
 
 def run(cmd, cwd=None, check=True):
@@ -186,6 +187,48 @@ class RenderTests(Base):
             p.write_text(js, "utf-8")
             run([NODE, "--check", str(p)])
 
+    def test_linked_report_and_python_node_parity(self):
+        self.scan()
+        run([*PY, "render", "--root", str(self.repo), "--lang", "en"])
+        py_md = (self.repo / "CODE_ATLAS.md").read_text("utf-8")
+        self.assertIn("[Open the interactive map](CODE_ATLAS.html)", py_md)
+        self.assertIn("[`web/lib/cart.ts`](web/lib/cart.ts)", py_md)
+        self.assertIn("#L3", py_md)
+        visible = (self.repo / "CODE_ATLAS.html").read_text("utf-8")
+        self.assertEqual(visible, (self.repo / ".code-atlas/atlas.html").read_text("utf-8"))
+        if NODE:
+            run([*JS, "render", "--root", str(self.repo), "--lang", "en"])
+            self.assertEqual(py_md, (self.repo / "CODE_ATLAS.md").read_text("utf-8"))
+
+    def test_render_contexts_handle_special_names_and_escape_markdown(self):
+        self.scan()
+        paths = [
+            self.repo / "__proto__" / "nested" / "entry.ts",
+            self.repo / "constructor" / "nested" / "entry.ts",
+            self.repo / "web" / "[link](javascript-alert)" / "entry.ts",
+        ]
+        if os.name != "nt":
+            paths.append(self.repo / "web" / "<img src=x onerror=alert(1)>" / "entry.ts")
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("export const entry = 1;\n", "utf-8")
+        self.scan()
+        run([*PY, "render", "--root", str(self.repo), "--lang", "en"])
+        py_md = (self.repo / "CODE_ATLAS.md").read_text("utf-8")
+        self.assertIn("| api/Orders |", py_md)
+        self.assertIn("| web/lib |", py_md)
+        self.assertIn("| __proto__ |", py_md)
+        self.assertIn("| constructor |", py_md)
+        context_table = py_md.split("## Context map", 1)[0]
+        self.assertIn("web/&#91;link&#93;&#40;javascript-alert&#41;", context_table)
+        self.assertNotIn("[link](javascript-alert)", context_table)
+        if os.name != "nt":
+            self.assertIn("&lt;img src=x onerror=alert&#40;1&#41;&gt;", context_table)
+            self.assertNotIn("<img src=x", context_table)
+        if NODE:
+            run([*JS, "render", "--root", str(self.repo), "--lang", "en"])
+            self.assertEqual(py_md, (self.repo / "CODE_ATLAS.md").read_text("utf-8"))
+
 
 @unittest.skipUnless(NODE, "node required")
 class ParityTests(Base):
@@ -346,6 +389,55 @@ class BoundaryTests(Base):
         bad = run([*PY, "check", "--root", str(self.repo), "--json"], check=False)
         self.assertEqual(bad.returncode, 1)
         self.assertTrue(any(v["kind"] == "event" for v in json.loads(bad.stdout)["violations"]))
+
+
+class PackagingAndActionTests(unittest.TestCase):
+    def test_action_wires_boundary_input_to_strict_check(self):
+        text = (HERE.parent / "action.yml").read_text("utf-8")
+        self.assertIn("check_boundaries:", text)
+        self.assertIn("CHECK_BOUNDARIES: ${{ inputs.check_boundaries }}", text)
+        self.assertIn('if [[ "${CHECK_BOUNDARIES,,}" == "true" ]]', text)
+        self.assertIn("scripts/atlas.py\" check --root . --strict", text)
+
+    @unittest.skipUnless(NPM and NODE, "npm and Node.js required")
+    def test_npm_local_install_exposes_cli(self):
+        package = HERE.parent
+        prefix = Path(tempfile.mkdtemp())
+        try:
+            run([NPM, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--ignore-scripts", str(package)])
+            installed = prefix / "node_modules" / "code-atlas-repository"
+            result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
+            self.assertEqual(result.stdout.strip(), "1.4.0")
+            self.assertTrue((prefix / "node_modules/.bin/code-atlas").exists() or
+                            (prefix / "node_modules/.bin/code-atlas.cmd").exists())
+        finally:
+            shutil.rmtree(prefix, ignore_errors=True)
+
+    def test_version_metadata_is_synchronized(self):
+        version = "1.4.0"
+        self.assertIn(f'VERSION = "{version}"', (SKILL / "scripts/atlas.py").read_text("utf-8"))
+        self.assertIn(f"const VERSION = '{version}'", (SKILL / "scripts/atlas.mjs").read_text("utf-8"))
+        self.assertEqual(json.loads((HERE.parent / "package.json").read_text("utf-8"))["version"], version)
+        self.assertEqual(json.loads((HERE.parent / ".claude-plugin/plugin.json").read_text("utf-8"))["version"], version)
+        self.assertEqual(json.loads((HERE.parent / ".claude-plugin/marketplace.json").read_text("utf-8"))["plugins"][0]["version"], version)
+        self.assertIn(f'version: "{version}"', (SKILL / "SKILL.md").read_text("utf-8"))
+        self.assertIn(f"## [{version}]", (HERE.parent / "CHANGELOG.md").read_text("utf-8"))
+
+
+@unittest.skipUnless(os.name == "nt", "Windows launchers run in Windows CI")
+class WindowsLauncherTests(unittest.TestCase):
+    def test_cmd_launcher(self):
+        launcher = SKILL / "scripts" / "atlas.cmd"
+        result = run([shutil.which("cmd") or "cmd.exe", "/c", "call", str(launcher), "--version"])
+        self.assertEqual(result.stdout.strip(), "1.4.0")
+
+    def test_powershell_launcher(self):
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        if not shell:
+            self.skipTest("PowerShell is unavailable")
+        result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                      str(SKILL / "scripts" / "atlas.ps1"), "--version"])
+        self.assertEqual(result.stdout.strip(), "1.4.0")
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,47 +1,79 @@
-# أطلس الكود
+# دليل استكشاف المستودع — أطلس الكود
 
-> أُنشئ بواسطة code-atlas 1.1.0 في 2026-12-07T15:18:10Z. الحقائق حتمية، والملخصات يكتبها الوكيل.
+> Code Atlas 1.4.0 · 2026-12-08T14:24:31Z
 
-## نظرة عامة
+خريطة بنيوية تقريبية للعلاقات المكتشفة. لا تستنتج المعنى التجاري ولا تثبت غياب علاقة لم تُكتشف.
 
-- ملفات الكود: 18
-- روابط الاعتماد: 12
+[افتح الخريطة التفاعلية](CODE_ATLAS.html)
 
-## السياقات والاعتماد بينها
+## ابدأ من هنا
+
+| السياق | الملفات | العلاقات العابرة للسياقات |
+| --- | ---: | ---: |
+| web/lib | 4 | 2 |
+| py/pkg | 3 | 1 |
+| api/Orders | 2 | 2 |
+| proto | 2 | 0 |
+| admin/src | 1 | 0 |
+| api/Inventory | 1 | 2 |
+| py/tests | 1 | 1 |
+| svc/cmd | 1 | 1 |
+| svc/inventory | 1 | 1 |
+| web/app | 1 | 1 |
+| web/tests | 1 | 1 |
+
+## خريطة السياقات
 
 ```mermaid
 graph LR
-  c0["admin"]
-  c1["api"]
-  c2["proto"]
-  c3["py"]
-  c4["svc"]
-  c5["web"]
+  c0["admin/src"]
+  c1["api/Inventory"]
+  c2["api/Orders"]
+  c3["proto"]
+  c4["py/pkg"]
+  c5["py/tests"]
+  c6["svc/cmd"]
+  c7["svc/inventory"]
+  c8["web/app"]
+  c9["web/lib"]
+  c10["web/tests"]
+  c1 -->|1| c2
+  c2 -->|1| c1
+  c5 -->|1| c4
+  c6 -->|1| c7
+  c8 -->|1| c9
+  c10 -->|1| c9
 ```
 
-## النقاط الساخنة (أكثر الملفات اعتماداً عليها)
+## ملفات محورية ورموزها
 
-- `api/Orders/Contracts.cs` — 2 معتمدون
-- `web/lib/bus.js` — 2 معتمدون
-- `web/lib/cart.ts` — 2 معتمدون
-- `api/Inventory/StockHandler.cs` — 1 معتمدون
-- `proto/common.proto` — 1 معتمدون
-- `py/pkg/pricing.py` — 1 معتمدون
-- `py/pkg/util.py` — 1 معتمدون
-- `svc/inventory/store.go` — 1 معتمدون
-- `web/lib/format.ts` — 1 معتمدون
+- [`api/Orders/Contracts.cs`](api/Orders/Contracts.cs) — 2 اعتماد مكتشف; رموز مكتشفة: [`api/Orders/Contracts.cs`](api/Orders/Contracts.cs#L2) (`OrderInput`), [`api/Orders/Contracts.cs`](api/Orders/Contracts.cs#L3) (`OrderCreatedEto`), [`api/Orders/Contracts.cs`](api/Orders/Contracts.cs#L4) (`ShopDbContext`)
+- [`web/lib/bus.js`](web/lib/bus.js) — 2 اعتماد مكتشف
+- [`web/lib/cart.ts`](web/lib/cart.ts) — 2 اعتماد مكتشف; رموز مكتشفة: [`web/lib/cart.ts`](web/lib/cart.ts#L3) (`total`), [`web/lib/cart.ts`](web/lib/cart.ts#L4) (`fmt`)
+- [`api/Inventory/StockHandler.cs`](api/Inventory/StockHandler.cs) — 1 اعتماد مكتشف; رموز مكتشفة: [`api/Inventory/StockHandler.cs`](api/Inventory/StockHandler.cs#L2) (`StockHandler`), [`api/Inventory/StockHandler.cs`](api/Inventory/StockHandler.cs#L4) (`HandleEventAsync`)
+- [`proto/common.proto`](proto/common.proto) — 1 اعتماد مكتشف; رموز مكتشفة: [`proto/common.proto`](proto/common.proto#L2) (`Req`), [`proto/common.proto`](proto/common.proto#L3) (`Res`)
+- [`py/pkg/pricing.py`](py/pkg/pricing.py) — 1 اعتماد مكتشف; رموز مكتشفة: [`py/pkg/pricing.py`](py/pkg/pricing.py#L4) (`Pricing`), [`py/pkg/pricing.py`](py/pkg/pricing.py#L5) (`price`)
+- [`py/pkg/util.py`](py/pkg/util.py) — 1 اعتماد مكتشف; رموز مكتشفة: [`py/pkg/util.py`](py/pkg/util.py#L1) (`helper`)
+- [`svc/inventory/store.go`](svc/inventory/store.go) — 1 اعتماد مكتشف; رموز مكتشفة: [`svc/inventory/store.go`](svc/inventory/store.go#L3) (`Store`), [`svc/inventory/store.go`](svc/inventory/store.go#L5) (`Reserve`)
+- [`web/lib/format.ts`](web/lib/format.ts) — 1 اعتماد مكتشف; رموز مكتشفة: [`web/lib/format.ts`](web/lib/format.ts#L1) (`format`)
 
-## روابط الأحداث
+## مسارات الأحداث
 
-- `api/Orders/OrderAppService.cs` → `api/Inventory/StockHandler.cs` (OrderCreatedEto)
-- `web/lib/pay.js` → `web/lib/bus.js` (order.paid)
+- [`api/Orders/OrderAppService.cs`](api/Orders/OrderAppService.cs) → [`api/Inventory/StockHandler.cs`](api/Inventory/StockHandler.cs) (`OrderCreatedEto`)
+- [`web/lib/pay.js`](web/lib/pay.js) → [`web/lib/bus.js`](web/lib/bus.js) (`order.paid`)
 
-## انحراف المعمارية
+## الاختبارات وحدودها
 
-- `admin/src/app/stock.component.ts`: component-uses-httpclient: move HTTP calls to a service or store
-- `api/Orders/OrderAppService.cs`: layer-bypass: AppService/Controller depends on DbContext directly; use a repository or domain service
-- `web/app/checkout/page.tsx`: client-imports-server-only: @prisma/client
+هذه ليست نسبة تغطية. التحليل ساكن وتقريبي؛ تحقق من المصدر والاختبارات الفعلية.
 
-## آخر مجموعة تغييرات (2026-12-07T15:18:10Z)
+**ملفات لا يصل إليها مسار اعتماد من اختبار مكتشف:** [`admin/src/app/stock.component.ts`](admin/src/app/stock.component.ts), [`api/Inventory/StockHandler.cs`](api/Inventory/StockHandler.cs), [`api/Orders/Contracts.cs`](api/Orders/Contracts.cs), [`api/Orders/OrderAppService.cs`](api/Orders/OrderAppService.cs), [`proto/common.proto`](proto/common.proto), [`proto/orders.proto`](proto/orders.proto), [`py/pkg/__init__.py`](py/pkg/__init__.py), [`svc/cmd/main.go`](svc/cmd/main.go), [`svc/inventory/store.go`](svc/inventory/store.go), [`web/app/checkout/page.tsx`](web/app/checkout/page.tsx), [`web/lib/bus.js`](web/lib/bus.js), [`web/lib/pay.js`](web/lib/pay.js)
 
-- مضاف: `admin/src/app/stock.component.ts`, `api/Inventory/StockHandler.cs`, `api/Orders/Contracts.cs`, `api/Orders/OrderAppService.cs`, `proto/common.proto`, `proto/orders.proto`, `py/pkg/__init__.py`, `py/pkg/pricing.py`, `py/pkg/util.py`, `py/tests/test_pricing.py`, `svc/cmd/main.go`, `svc/inventory/store.go`, `web/app/checkout/page.tsx`, `web/lib/bus.js`, `web/lib/cart.ts`, `web/lib/format.ts`, `web/lib/pay.js`, `web/tests/cart.test.ts`
+## تنبيهات تقريبية
+
+- [`admin/src/app/stock.component.ts`](admin/src/app/stock.component.ts): component-uses-httpclient: move HTTP calls to a service or store
+- [`api/Orders/OrderAppService.cs`](api/Orders/OrderAppService.cs): layer-bypass: AppService/Controller depends on DbContext directly; use a repository or domain service
+- [`web/app/checkout/page.tsx`](web/app/checkout/page.tsx): client-imports-server-only: @prisma/client
+
+## آخر تغييرات سجلها المسح
+
+- **أُضيف:** [`admin/src/app/stock.component.ts`](admin/src/app/stock.component.ts), [`api/Inventory/StockHandler.cs`](api/Inventory/StockHandler.cs), [`api/Orders/Contracts.cs`](api/Orders/Contracts.cs), [`api/Orders/OrderAppService.cs`](api/Orders/OrderAppService.cs), [`proto/common.proto`](proto/common.proto), [`proto/orders.proto`](proto/orders.proto), [`py/pkg/__init__.py`](py/pkg/__init__.py), [`py/pkg/pricing.py`](py/pkg/pricing.py), [`py/pkg/util.py`](py/pkg/util.py), [`py/tests/test_pricing.py`](py/tests/test_pricing.py), [`svc/cmd/main.go`](svc/cmd/main.go), [`svc/inventory/store.go`](svc/inventory/store.go), [`web/app/checkout/page.tsx`](web/app/checkout/page.tsx), [`web/lib/bus.js`](web/lib/bus.js), [`web/lib/cart.ts`](web/lib/cart.ts), [`web/lib/format.ts`](web/lib/format.ts), [`web/lib/pay.js`](web/lib/pay.js), [`web/tests/cart.test.ts`](web/tests/cart.test.ts)

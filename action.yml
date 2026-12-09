@@ -18,7 +18,7 @@ inputs:
     required: false
     default: ${{ github.token }}
   check_boundaries:
-    description: If true, fail the job when code-atlas.boundaries.json reports violations (after scan).
+    description: If true, require a boundaries config and fail the job when violations are found (after scan).
     required: false
     default: "false"
 runs:
@@ -41,11 +41,15 @@ runs:
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         DEPTH: ${{ inputs.depth }}
+        CHECK_BOUNDARIES: ${{ inputs.check_boundaries }}
       run: |
         set -euo pipefail
         python3 "${{ steps.skill.outputs.dir }}/scripts/atlas.py" scan \
           --root . --since "$BASE_SHA" --depth "$DEPTH" --pr-summary atlas-pr.md
         cat atlas-pr.md >> "$GITHUB_STEP_SUMMARY"
+        if [[ "${CHECK_BOUNDARIES,,}" == "true" ]]; then
+          python3 "${{ steps.skill.outputs.dir }}/scripts/atlas.py" check --root . --strict
+        fi
     - name: Sticky PR comment (same-repo PRs only)
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
       shell: bash
