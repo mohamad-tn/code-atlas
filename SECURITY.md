@@ -12,10 +12,10 @@ The latest release receives fixes.
 
 ## Threat model
 
-Code Atlas reads a repository and writes files under `.code-atlas/` (and `CODE_ATLAS.md` when you run `render`).
+Code Atlas reads a repository and writes files under `.code-atlas/` (including a local `.gitignore`) and, when you run `render`, root-level `CODE_ATLAS.md` and `CODE_ATLAS.html`.
 
-- **No network, no telemetry, no code execution.** The scanner never runs project code. A change that adds any of these is a vulnerability.
-- **No source text in outputs.** Only paths, symbol names, line numbers, import specifiers and event names are stored. Leaking source lines or string literals into the graph is a vulnerability.
+- **Local scanner: no network, no telemetry, no code execution.** The scanner never runs project code. The GitHub Action may call GitHub APIs to publish an authorized pull-request comment; that is separate from local scanning.
+- **No complete source files or lines in outputs.** The graph does contain repository-derived metadata: paths, sizes and hashes, symbol names and line numbers, import specifiers, namespace/type labels, test labels, heuristic warnings and event names (some of which may originate in source string literals). For C#, it also stores identifier-like word tokens from the whole file for approximate type-reference matching; these may include words from comments or string literals. Optional `notes.en` / `notes.ar` fields contain user-written text. Treat metadata and notes as potentially sensitive. Leaking complete source lines or files into the graph is a vulnerability.
 - **Stay inside the root.** Symlinks are not followed and paths are repo-relative. Reading outside the root is a vulnerability.
 - **Dashboard.** Data is embedded as escaped JSON, rendered with `textContent`, under a CSP that blocks all remote loads. Any script injection through file names or notes is a vulnerability.
 - **Hooks** are opt-in, never replace existing hook content and never fail a commit.

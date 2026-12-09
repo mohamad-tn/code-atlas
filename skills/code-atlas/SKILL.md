@@ -3,70 +3,83 @@ name: code-atlas
 description: Offline, dependency-free code maps for AI coding agents. Use for repository onboarding even when no files changed, blast-radius analysis, test selection, session or PR summaries, and a living CODE_ATLAS.md plus interactive map. Runs on Python 3.10+ or Node.js 18+. Scans .py, .ts/.tsx/.mts/.cts, .js/.jsx/.mjs/.cjs, .cs, .go and .proto; framework labels are heuristic. English and Arabic.
 license: MIT
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
   repository: https://github.com/mohamad-tn/code-atlas
 ---
 
 # Code Atlas
 
-Keep a local, incremental dependency graph in `.code-atlas/` and answer impact questions from it. The same map
-also supports first-day repository exploration and does not require pending changes or a PR.
+Build a local, incremental dependency graph in `.code-atlas/`. Use it for change impact, test selection, architecture hints, and first-day repository orientation—even when there are no pending changes or pull request.
 
-`SKILL_DIR` below is the folder that contains this file. Run commands from anywhere; pass the repository with `--root`.
-Use `node SKILL_DIR/scripts/atlas.mjs …` or `python3 SKILL_DIR/scripts/atlas.py …`; both implementations emit
-the same graph. From a GitHub clone, `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.0`
-installs the `code-atlas` Node CLI. Windows users can run `SKILL_DIR/scripts/atlas.cmd` or `atlas.ps1`.
+## Locate and run the CLI
 
-## Language
+`SKILL_DIR` means the installed folder containing this `SKILL.md`. Set it to the absolute path before running a script: use `SKILL_DIR='/path/to/code-atlas'` in Bash, `set "SKILL_DIR=C:\path\to\code-atlas"` in CMD, or `$SkillDir = 'C:\path\to\code-atlas'` in PowerShell. Replace the example path with the actual location. Run the command from the repository being analyzed, or pass its path to `--root`.
 
-Reply in the user's language (`lang: en` or `lang: ar` overrides). Keep code symbols and paths as-is.
-Pass `--lang ar` to `render` for Arabic reports.
+- **Linux / macOS (Bash or Zsh):** `python3 "$SKILL_DIR/scripts/atlas.py" scan --root .` or `node "$SKILL_DIR/scripts/atlas.mjs" scan --root .`.
+- **Windows CMD:** `call "%SKILL_DIR%\scripts\atlas.cmd" scan --root .`.
+- **Windows PowerShell:** `& "$SkillDir\scripts\atlas.ps1" scan --root .`.
 
-## Commands
+The Windows launchers choose Node.js 18+ if available, otherwise Python 3.10+ (`py -3` before `python`); they skip unsupported versions. Do not tell the user that an unsupported Node/Python version will work. If PowerShell blocks the script, suggest a one-off process with `-ExecutionPolicy Bypass`; do not change the machine-wide policy.
 
-| Goal | Command |
+The CLI can also be installed globally from GitHub with `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.1` (requires Node.js 18+, npm, Git and internet access). This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
+
+## Language and audience
+
+Reply in the user's language (`--lang en` or `--lang ar` controls generated reports). Keep source symbols and paths unchanged. For PM/QA/developer questions, tailor the explanation to business impact, verification steps, or files/symbols respectively.
+
+## Core commands
+
+Use complete script paths—not bare `atlas.py`—unless the `code-atlas` CLI is installed globally. Replace `$SKILL_DIR` with the resolved skill path and run from the target repository:
+
+| Goal | POSIX example |
 | --- | --- |
-| Build or refresh the graph (incremental, by SHA-256) | `atlas.py scan --root .` |
-| Impact of a PR / branch | `atlas.py scan --root . --since origin/main --pr-summary atlas-pr.md` (includes risk score) |
-| GitHub Action | `uses: mohamad-tn/code-atlas@v1` after a full-history checkout |
-| What breaks if X changes, which tests to run | `atlas.py impact path/or/file-name --root .` (`--json`, `--depth N`) |
-| Compact context before editing a file | `atlas.py slice path --root .` |
-| Human report + offline dashboard | `atlas.py render --root . --lang en` → linked `CODE_ATLAS.md`, `CODE_ATLAS.html`, `.code-atlas/atlas.html` |
-| Fail on layer boundary violations | `atlas.py check --root .` (needs `code-atlas.boundaries.json`) |
+| Build or refresh the graph | `python3 "$SKILL_DIR/scripts/atlas.py" scan --root .` |
+| Impact of a PR / branch | `python3 "$SKILL_DIR/scripts/atlas.py" scan --root . --since origin/main --pr-summary atlas-pr.md` |
+| What depends on a file; which tests are detected | `python3 "$SKILL_DIR/scripts/atlas.py" impact path/to/file --root .` |
+| Compact context before editing | `python3 "$SKILL_DIR/scripts/atlas.py" slice path/to/file --root .` |
+| Human report and offline dashboard | `python3 "$SKILL_DIR/scripts/atlas.py" render --root . --lang en` |
+| Check architecture boundaries | `python3 "$SKILL_DIR/scripts/atlas.py" check --root .` |
+| GitHub PR impact workflow | `uses: mohamad-tn/code-atlas@v1` with full-history checkout; use the complete template in `references/ci-pr-workflow.yml` |
+
+The same CLI commands are available via `node "$SKILL_DIR/scripts/atlas.mjs" …` or the Windows launchers above. Use `--help` for options. The `--since` command requires Git, a Git repository, and the requested base ref locally; fetch the base branch if needed. A basic scan also works outside Git.
 
 ## Workflow
 
-For onboarding, scan and render the repository even when there are no changes. Explain detected contexts, central files,
-symbols and event paths. Separate detected relationships from project meaning that still requires reading source.
+For onboarding, scan and render the repository even when there are no code changes. Summarize the detected contexts, central files, symbols and event paths; recommend a few files to open first. Separate observed relationships from project meaning that still requires reading source.
 
-1. **Scan first, always.** Run `scan`. It prints `files / edges / reparsed`. It costs no model tokens.
-2. **Read only the delta.** Open `.code-atlas/delta-pending.json`: changed files, their symbols, and the precomputed
-   impact (`impacted`, `tests`, `untested_targets`). Read source only for files you must explain or edit.
-3. **Answer the question.**
-   - Impact / "what breaks": run `impact`, then report impacted files by distance, tests to run, and files no test
-     reaches. Say plainly that edges are static and best-effort (dynamic imports, DI by string and reflection are missed).
-   - Session or PR summary: per changed file give a one-line purpose, its impact, risks, and a short QA checklist.
-     Tailor to the reader: PM (business effect), QA (what to test), developer (files, symbols, lines).
-   - Before editing a shared file: run `slice` and respect its `used_by`, events and drift.
-4. **Record understanding (optional).** When you learn what a file does, store a one-line summary in
-   `graph.json` → `files[path].notes.en` / `.ar`. Edit only `notes`; everything else is regenerated.
-5. **Render when asked** for a report, map or dashboard. Then add short prose to `CODE_ATLAS.md` if useful.
+1. **Scan first.** Run `scan`. It prints counts (`files`, `edges`, `reparsed`) and creates/updates `.code-atlas/graph.json` and `.code-atlas/delta-pending.json`. It is local, incremental by SHA-256 and does not execute project code.
+2. **Read the focused delta.** Open `.code-atlas/delta-pending.json` for changed files, detected symbols and precomputed impact (`impacted`, `tests`, `untested_targets`). Read source only where needed to explain or edit.
+3. **Answer with evidence.** For “what breaks,” run `impact`; report impacted files by distance, detected tests and files with no detected test path. For a session/PR summary, give each changed file's purpose, impact, risks and a concise QA checklist. Before editing a shared file, run `slice` and consider `used_by`, event links and drift hints.
+4. **Render when useful.** Run `render` for a human report or dashboard, especially for repository onboarding. It writes `CODE_ATLAS.md`, root `CODE_ATLAS.html` and `.code-atlas/atlas.html`. The Markdown report links to detected source files and symbols.
+5. **Optional notes.** If the user asks to preserve understanding, add a short note under `graph.json` → `files[path].notes.en` or `.ar`; edit only `notes`. Notes are user-written text and may be sensitive.
 
-## Rules
+The scan does not modify source files. If `.code-atlas/.gitignore` is absent, it creates the file with `*` to ignore generated data inside that directory; an existing local ignore file is left untouched. It does not edit the repository's root `.gitignore`. `render` also writes root-level `CODE_ATLAS.html` and `CODE_ATLAS.md`; these reports are not automatically ignored and can appear in `git status`. If appropriate, suggest adding `/CODE_ATLAS.html` and `/CODE_ATLAS.md` to the target repository's root `.gitignore` (only if the user does not want to commit them).
 
-- Never paste whole files or the whole graph into the conversation; quote the few nodes you need.
-- Never invent edges, coverage or test results. If the graph does not show a link, say "not detected".
-- `drift` warnings are heuristics; confirm by reading the code before calling something a violation.
-- `.code-atlas/` and the root `CODE_ATLAS.html` are ignored by git by default. Do not commit them unless the user asks.
-- `scripts/install_hooks.sh` requires Bash (including Git Bash on Windows). CMD and PowerShell launchers run the CLI but do not install hooks.
-- Automation is opt-in: the Bash post-commit hook keeps existing hooks; `--uninstall` removes only its own block.
-  and the GitHub Action `mohamad-tn/code-atlas@v1` (or `references/ci-pr-workflow.yml`). Ask before installing either.
-- Risk scores are `reach + churn + untested` (0–100). Quote the formula; never invent a different meaning.
+## Interpretation rules
+
+- Never paste whole source files or the whole graph into the conversation; read only the nodes needed.
+- Never invent edges, coverage or test results. If the graph does not show a link, say **“not detected”**—not “does not exist.”
+- Static edges, framework labels and `drift` warnings are best-effort heuristics. Confirm in source before calling a warning a violation.
+- “Tests to run” means test files reached by detected dependency paths; it is not coverage or proof that tests pass.
+- Risk scores use `reach + churn + untested` (0–100); explain that formula and do not imply it is a probability or test result.
+- Ask before enabling automation such as the optional post-commit hook or GitHub Action. The Bash hook preserves existing hook content and its `--uninstall` removes only its managed block.
+
+## Git and privacy boundaries
+
+Inside a Git repository, file selection uses tracked and unignored untracked files and respects Git excludes. Outside Git (or if Git listing fails), the scanner falls back to a filesystem walk and does not apply `.gitignore` rules. It skips known build/vendor directories, symlinks and files larger than 1 MB. `--since` is Git-only.
+
+Local scanning and rendering make no network calls or telemetry and never execute project code. The graph stores repository-derived metadata: file paths, sizes and hashes, detected symbol names and line numbers, import specifiers/module paths, namespace/type metadata, test labels, heuristic warnings and event names (which may originate from source string literals). For C#, it also stores identifier-like word tokens from the whole file for approximate type-reference matching; these may include words from comments or string literals. Optional notes are user-written. The graph does not store complete source files or full source lines, but metadata may still be sensitive; review reports before sharing. Download/install, GitHub Actions, and AI-agent provider behavior are separate; the Action uses GitHub APIs to publish a permitted same-repository PR comment.
+
+## Supported analysis and honest limits
+
+Scanned extensions: `.py`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.cs`, `.go`, `.proto` (each file up to 1 MB). Detected relations include JS/TS imports and root `tsconfig.json`/`jsconfig.json` path aliases, local Python imports, Go packages in a root `go.mod`, Protobuf imports, C# type-name references, and text-pattern event publisher/consumer links.
+
+Framework labels for Next.js, Angular, React, Node servers, ASP.NET and ABP are per-file heuristics, not semantic project analysis. This is not a compiler, language server, runtime tracer or coverage tool. Dynamic imports, string-based DI, reflection, generated code, nested path configs, workspace package resolution and other patterns may be missed. Java, Rust, Ruby and unlisted languages are not parsed. See `references/framework-adapters.md` for exact rules.
 
 ## References
 
-- `references/output-schemas.md` — exact JSON formats.
-- `references/framework-adapters.md` — what each stack detects and what to check by hand.
+- `references/output-schemas.md` — JSON output shapes.
+- `references/framework-adapters.md` — detection rules and stack-specific limits.
 - `references/risk-score.md` — risk formula and levels.
-- `references/boundaries.md` — architecture boundary config and CI.
-- `references/ci-pr-workflow.yml` — GitHub Actions template.
+- `references/boundaries.md` — architecture-boundary config and CI.
+- `references/ci-pr-workflow.yml` — complete GitHub Actions workflow with permissions and full-history checkout.

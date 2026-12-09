@@ -1,7 +1,7 @@
 {
   "name": "code-atlas",
   "description": "Incremental dependency map for AI coding agents: blast radius, tests to run, PR impact, offline dashboard. Zero dependencies. English and Arabic.",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": { "name": "Mohamad Tonbary" },
   "homepage": "https://mohamad-tn.github.io/code-atlas/",
   "repository": "https://github.com/mohamad-tn/code-atlas",

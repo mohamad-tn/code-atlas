@@ -2,6 +2,18 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-09
+
+### Added
+- Complete English and Arabic setup guides for release downloads, skill installation, CLI installation, first-run onboarding, Windows CMD/PowerShell, and GitHub Actions.
+- Explicit generated-file, Git, runtime, privacy, and troubleshooting guidance.
+- Regenerated the polyglot example reports and demo dashboard for v1.4.1.
+
+### Fixed
+- Windows launchers now validate Node.js 18+ and Python 3.10+ before selecting a runtime, and fall back to an available supported runtime.
+- Privacy and security wording now distinguishes raw source files/lines from extracted repository metadata, event labels, and optional notes.
+- Documentation no longer claims generated files are universally added to `.gitignore` or that all source-derived strings are excluded from the graph.
+
 ## [1.4.0] - 2026-12-08
 
 ### Added
@@ -66,5 +78,5 @@ First public release, rebuilt from the original prototype.
 - Hard-coded demo dashboard and CDN dependencies; unbacked claims (coverage %, fixed token-savings figures).
 
 ### Security
-- No source lines or literals stored (prevents secrets leaking into the atlas).
+- No complete source lines or files stored; the graph includes extracted repository metadata, which can still be sensitive.
 - Symlinks are never followed; `.gitignore` respected; 1 MB file cap; dashboard uses a strict CSP and text-only rendering.

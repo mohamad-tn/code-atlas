@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://mohamad-tn.github.io/code-atlas/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Code Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/mohamad-tn/code-atlas","softwareVersion":"1.0.0","author":{"@type":"Person","name":"Mohamad Tonbary"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Code Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/mohamad-tn/code-atlas","softwareVersion":"1.4.1","author":{"@type":"Person","name":"Mohamad Tonbary"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 :root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--text:#e6e8ee;--muted:#9aa3b2;--accent:#c5a059}
 @media (prefers-color-scheme:light){:root{--bg:#f7f5f0;--panel:#fff;--line:#e2ddd2;--text:#1d1f24;--muted:#5b6270;--accent:#8a6a2a}}
@@ -35,15 +35,21 @@ table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1
 <div class="btns">
   <a class="btn primary" href="https://github.com/mohamad-tn/code-atlas">GitHub</a>
   <a class="btn" href="demo/">Live demo dashboard</a>
-  <a class="btn" href="https://github.com/mohamad-tn/code-atlas/releases/latest">Download v1.0.0</a>
+  <a class="btn" href="https://github.com/mohamad-tn/code-atlas/releases/latest">Downloads and checksums</a>
 </div>
-<pre>$ npx skills add mohamad-tn/code-atlas        # or copy skills/code-atlas into your agent
+<h2>Get started</h2>
+<p>Install the skill into a compatible agent with Node.js/npm, or download the skill ZIP from the <a href="https://github.com/mohamad-tn/code-atlas/releases/tag/v1.4.1">v1.4.1 release</a>. The source archive also includes the CLI.</p>
+<pre>$ npx skills add mohamad-tn/code-atlas
 
-$ python3 atlas.py impact format.ts
+$ npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.1
+$ code-atlas scan --root .
+$ code-atlas render --root .
+$ code-atlas impact web/lib/format.ts --root .
 Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
   [1] web/lib/cart.ts
   [2] web/app/checkout/page.tsx
   [test] web/tests/cart.test.ts</pre>
+<p>Run locally on Linux, macOS or Windows with Python 3.10+ or Node.js 18+. Git is required for Git-aware file selection, <code>--since</code>, and npm installs from the GitHub repository. See the <a href="https://github.com/mohamad-tn/code-atlas/blob/v1.4.1/README.md">complete setup guide</a> for CMD, PowerShell, manual skill installation, updates, and troubleshooting.</p>
 
 <h2>What you get</h2>
 <div class="grid">
@@ -59,11 +65,11 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
 <table>
 <tr><th>Agents</th><td>Claude Code (plugin or skill), Cursor, OpenAI Codex, GitHub Copilot, any Agent Skills client</td></tr>
 <tr><th>Stacks</th><td>TypeScript/JavaScript, Next.js, Angular, React, Node servers, Python, C#/.NET/ABP, Go, Protobuf</td></tr>
-<tr><th>Runtime</th><td>Python 3.10+ or Node.js 18+, no packages, no network, no telemetry. Linux, macOS, Windows.</td></tr>
+<tr><th>Runtime</th><td>Python 3.10+ or Node.js 18+, no third-party packages. Linux, macOS and Windows. Local scanning has no telemetry or network calls.</td></tr>
 </table>
 
 <h2>Private by design</h2>
-<p>The graph stores paths, symbol names and line numbers — never source lines or string literals — so secrets in code never reach the atlas. Symlinks are not followed, <code>.gitignore</code> is respected, and the dashboard loads nothing remote.</p>
+<p>The graph does not store complete source files or lines, but it retains repository-derived metadata such as paths, symbols, imports and event labels (which may come from source string literals). For C#, it also stores identifier-like words extracted from the whole file for approximate type-reference matching; these may include words from comments or string literals. Optional user-written notes are included too. Review generated data before sharing it. If absent, the scanner creates a local <code>.code-atlas/.gitignore</code> to ignore data inside that folder; an existing file is left unchanged. The scanner does not change the repository's root ignore file, and root-level <code>CODE_ATLAS.md</code> and <code>CODE_ATLAS.html</code> are not ignored automatically. Git ignore rules are respected when scanning inside Git; outside Git, the scanner uses a filesystem walk. Local scanning has no telemetry and executes no project code; the dashboard loads nothing remote.</p>
 
 <h2 class="ar">بالعربية</h2>
 <p class="ar">أطلس الكود مهارة لوكلاء الذكاء الاصطناعي وأداة بلا اعتماديات. تحفظ خريطة اعتماد للمستودع تتحدث تدريجياً، فيعرف الوكيل ما الذي يتأثر بأي تعديل وأي اختبارات يجب تشغيلها، دون قراءة المستودع كله. التقارير واللوحة التفاعلية متوفرة بالعربية والإنجليزية.</p>

@@ -1,14 +1,15 @@
 # Output formats (schema 3.0.0)
 
 All paths are repo-relative POSIX paths. Both scanners (`atlas.py`, `atlas.mjs`) write byte-identical JSON
-(apart from timestamps). `.code-atlas/` contains a `.gitignore` with `*`, so nothing is committed unless you delete it.
+(apart from timestamps). If absent, `.code-atlas/.gitignore` is created with `*` to ignore files in that data directory; root-level
+`CODE_ATLAS.md` and `CODE_ATLAS.html` reports are outside it and are not ignored automatically.
 
 ## `.code-atlas/graph.json`
 
 ```json
 {
   "schema_version": "3.0.0",
-  "tool": "code-atlas 1.0.0",
+  "tool": "code-atlas 1.4.1",
   "updated_at": "2026-12-07T12:00:00Z",
   "stats": {"files": 91, "edges": 164, "reparsed": 2, "added": 0, "modified": 2, "deleted": 0},
   "files": {
@@ -30,10 +31,10 @@ All paths are repo-relative POSIX paths. Both scanners (`atlas.py`, `atlas.mjs`)
 }
 ```
 
-- `symbols[].kind`: `function`, `method` (Python), `class`, `type`. No signatures or literals are stored, so secrets in code never reach the atlas.
+- `symbols[].kind`: `function`, `method` (Python), `class`, `type`. The graph does not store full source lines/files or function signatures, but it does store extracted metadata (including import paths, event labels that may originate from string literals, and C# identifier-like words from the full text for approximate type-reference matching) and optional user-written notes. Treat these as potentially sensitive.
 - `edges[].kind`: `import` (resolved file import: relative JS/TS, `tsconfig` paths, Python modules, Go packages under `go.mod`, proto imports),
   `ref` (C# file uses a type declared in another file), `event` (publisher → consumer by event/topic name).
-- `notes` is the only field the agent writes (per language). The scanner preserves it across rescans.
+- `notes` is optional user-written text (per language); the scanner preserves it across rescans. It may contain sensitive information.
 - `words`, `types`, `namespaces` exist only for C# and only to resolve `ref` edges.
 
 ## `.code-atlas/delta-pending.json`
