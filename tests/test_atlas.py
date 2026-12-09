@@ -205,9 +205,10 @@ class RenderTests(Base):
         paths = [
             self.repo / "__proto__" / "nested" / "entry.ts",
             self.repo / "constructor" / "nested" / "entry.ts",
-            self.repo / "web" / "[link](javascript:alert(1))" / "entry.ts",
-            self.repo / "web" / "<img src=x onerror=alert(1)>" / "entry.ts",
+            self.repo / "web" / "[link](javascript-alert)" / "entry.ts",
         ]
+        if os.name != "nt":
+            paths.append(self.repo / "web" / "<img src=x onerror=alert(1)>" / "entry.ts")
         for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("export const entry = 1;\n", "utf-8")
@@ -219,10 +220,11 @@ class RenderTests(Base):
         self.assertIn("| __proto__ |", py_md)
         self.assertIn("| constructor |", py_md)
         context_table = py_md.split("## Context map", 1)[0]
-        self.assertIn("web/&#91;link&#93;&#40;javascript:alert&#40;1&#41;&#41;", context_table)
-        self.assertIn("&lt;img src=x onerror=alert&#40;1&#41;&gt;", context_table)
-        self.assertNotIn("<img src=x", context_table)
-        self.assertNotIn("[link](javascript:alert(1))", context_table)
+        self.assertIn("web/&#91;link&#93;&#40;javascript-alert&#41;", context_table)
+        self.assertNotIn("[link](javascript-alert)", context_table)
+        if os.name != "nt":
+            self.assertIn("&lt;img src=x onerror=alert&#40;1&#41;&gt;", context_table)
+            self.assertNotIn("<img src=x", context_table)
         if NODE:
             run([*JS, "render", "--root", str(self.repo), "--lang", "en"])
             self.assertEqual(py_md, (self.repo / "CODE_ATLAS.md").read_text("utf-8"))
