@@ -18,8 +18,8 @@ GIT = shutil.which("git")
 NPM = shutil.which("npm")
 
 
-def run(cmd, cwd=None, check=True):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=check)
+def run(cmd, cwd=None, check=True, env=None):
+    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", check=check)
 
 
 def git(repo, *args):
@@ -88,7 +88,7 @@ class ScanTests(Base):
         self.assertTrue(f["web/tests/cart.test.ts"]["test"])
         self.assertFalse(f["web/lib/cart.ts"]["test"])
 
-    def test_no_secrets_or_literals_in_outputs(self):
+    def test_secret_sentinel_not_in_outputs(self):
         self.scan()
         run([*PY, "render", "--root", str(self.repo)])
         for p in (self.repo / ".code-atlas").iterdir():
@@ -407,14 +407,14 @@ class PackagingAndActionTests(unittest.TestCase):
             run([NPM, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--ignore-scripts", str(package)])
             installed = prefix / "node_modules" / "code-atlas-repository"
             result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
-            self.assertEqual(result.stdout.strip(), "1.4.0")
+            self.assertEqual(result.stdout.strip(), "1.4.1")
             self.assertTrue((prefix / "node_modules/.bin/code-atlas").exists() or
                             (prefix / "node_modules/.bin/code-atlas.cmd").exists())
         finally:
             shutil.rmtree(prefix, ignore_errors=True)
 
     def test_version_metadata_is_synchronized(self):
-        version = "1.4.0"
+        version = "1.4.1"
         self.assertIn(f'VERSION = "{version}"', (SKILL / "scripts/atlas.py").read_text("utf-8"))
         self.assertIn(f"const VERSION = '{version}'", (SKILL / "scripts/atlas.mjs").read_text("utf-8"))
         self.assertEqual(json.loads((HERE.parent / "package.json").read_text("utf-8"))["version"], version)
@@ -429,7 +429,17 @@ class WindowsLauncherTests(unittest.TestCase):
     def test_cmd_launcher(self):
         launcher = SKILL / "scripts" / "atlas.cmd"
         result = run([shutil.which("cmd") or "cmd.exe", "/c", "call", str(launcher), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.4.0")
+        self.assertEqual(result.stdout.strip(), "1.4.1")
+
+    def test_cmd_falls_back_from_old_node(self):
+        with tempfile.TemporaryDirectory() as temp:
+            fake = Path(temp)
+            (fake / "node.cmd").write_text("@echo off\r\necho 16\r\n", "utf-8")
+            env = os.environ.copy()
+            env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
+            result = run([shutil.which("cmd") or "cmd.exe", "/c", "call",
+                          str(SKILL / "scripts" / "atlas.cmd"), "--version"], env=env)
+            self.assertEqual(result.stdout.strip(), "1.4.1")
 
     def test_powershell_launcher(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -437,7 +447,20 @@ class WindowsLauncherTests(unittest.TestCase):
             self.skipTest("PowerShell is unavailable")
         result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                       str(SKILL / "scripts" / "atlas.ps1"), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.4.0")
+        self.assertEqual(result.stdout.strip(), "1.4.1")
+
+    def test_powershell_falls_back_from_old_node(self):
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        if not shell:
+            self.skipTest("PowerShell is unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            fake = Path(temp)
+            (fake / "node.cmd").write_text("@echo off\r\necho 16\r\n", "utf-8")
+            env = os.environ.copy()
+            env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
+            result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          str(SKILL / "scripts" / "atlas.ps1"), "--version"], env=env)
+            self.assertEqual(result.stdout.strip(), "1.4.1")
 
 if __name__ == "__main__":
     unittest.main()
