@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
@@ -79,11 +79,11 @@ function listFiles(root) {
     };
     walk(root);
   }
-  const files = {};
+  const files = Object.create(null);
   for (const rel of uniqSorted(rels)) {
     const parts = rel.split('/');
     if (parts.slice(0, -1).some(p => IGNORE_DIRS.has(p))) continue;
-    if (!(extOf(rel) in LANGS) || rel.endsWith('.min.js') || rel.endsWith('.d.ts')) continue;
+    if (!Object.hasOwn(LANGS, extOf(rel)) || rel.endsWith('.min.js') || rel.endsWith('.d.ts')) continue;
     const p = path.join(root, rel);
     let st;
     try { st = fs.lstatSync(p); } catch { continue; }
@@ -196,12 +196,12 @@ function resolveJs(base, files) {
   if (base == null) return null;
   const stem = base.replace(/\.(js|jsx|mjs|cjs)$/, '');
   const cands = [base, ...JS_EXTS.map(e => stem + e), ...JS_EXTS.map(e => base + '/index' + e)];
-  return cands.find(c => c in files) || null;
+  return cands.find(c => Object.hasOwn(files, c)) || null;
 }
 
 function buildEdges(files, nodes, root) {
   const aliases = loadAliases(root), gomod = goModule(root);
-  const goDirs = {}, csTypes = {}, producers = {};
+  const goDirs = Object.create(null), csTypes = Object.create(null), producers = Object.create(null);
   for (const [rel, n] of Object.entries(nodes)) {
     if (n.lang === 'go' && !rel.endsWith('_test.go')) (goDirs[dirOf(rel)] ||= []).push(rel);
     for (const t of n.types || []) if (t.length >= 4) (csTypes[t] ||= new Set()).add(rel);
@@ -228,11 +228,11 @@ function buildEdges(files, nodes, root) {
           const mod = imp.replaceAll('.', '/');
           cands = [mod + '.py', mod + '/__init__.py', 'src/' + mod + '.py', 'src/' + mod + '/__init__.py'];
         }
-        targets = [cands.find(c => c in files) || null];
+        targets = [cands.find(c => Object.hasOwn(files, c)) || null];
       } else if (lang === 'go' && gomod && (imp === gomod || imp.startsWith(gomod + '/'))) {
         targets = goDirs[imp.slice(gomod.length).replace(/^\/+|\/+$/g, '')] || [];
       } else if (lang === 'proto') {
-        targets = [norm(imp), norm(d + '/' + imp)].filter(c => c != null && c in files).slice(0, 1);
+        targets = [norm(imp), norm(d + '/' + imp)].filter(c => c != null && Object.hasOwn(files, c)).slice(0, 1);
       }
       for (const t of targets) if (t && t !== rel) add(rel, t, 'import', '');
     }
@@ -267,7 +267,7 @@ function gitChanged(root, since) {
   return uniqSorted(out.toString('utf8').split(/\r?\n/).filter(Boolean));
 }
 
-function reverseIndex(graph) { const rev = {}; for (const e of graph.edges) (rev[e.to] ||= []).push(e); return rev; }
+function reverseIndex(graph) { const rev = Object.create(null); for (const e of graph.edges) (rev[e.to] ||= []).push(e); return rev; }
 
 function impactedOfOne(rev, t, depth) {
   const seen = new Set([t]); let fr = [t];
@@ -293,8 +293,8 @@ function impactOf(graph, targets, depth = 3) {
 
 function gitChurn(root, days = 90) {
   let out;
-  try { out = execFileSync('git', ['-C', root, 'log', `--since=${days}.days.ago`, '--no-merges', '--format=', '--name-only'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 }); } catch { return {}; }
-  const counts = {};
+  try { out = execFileSync('git', ['-C', root, 'log', `--since=${days}.days.ago`, '--no-merges', '--format=', '--name-only'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 }); } catch { return Object.create(null); }
+  const counts = Object.create(null);
   for (const line of out.toString('utf8').split(/\r?\n/)) if (line) counts[line] = (counts[line] || 0) + 1;
   return counts;
 }
@@ -341,12 +341,12 @@ function prMarkdown(graph, delta, boundaries = null) {
 
 function cmdScan(root, a) {
   const d = atlasDir(root), graph = loadGraph(root), old = graph.files, current = listFiles(root);
-  const added = [], modified = [], deleted = Object.keys(old).filter(r => !(r in current)).sort();
-  const nodes = {};
+  const added = [], modified = [], deleted = Object.keys(old).filter(r => !Object.hasOwn(current, r)).sort();
+  const nodes = Object.create(null);
   for (const [rel, p] of Object.entries(current)) {
     const data = fs.readFileSync(p);
     const h = crypto.createHash('sha256').update(data).digest('hex');
-    const prev = old[rel];
+    const prev = Object.hasOwn(old, rel) ? old[rel] : null;
     if (prev && prev.sha256 === h) { nodes[rel] = prev; continue; }
     const node = { sha256: h, size: data.length, ...parseFile(rel, data.toString('utf8')) };
     node.churn = prev ? (prev.churn || 0) + 1 : 1;
@@ -362,9 +362,9 @@ function cmdScan(root, a) {
     added: added.length, modified: modified.length, deleted: deleted.length };
   if (added.length || modified.length || deleted.length) graph.sessions = [...(graph.sessions || []), { at: graph.updated_at, added, modified, deleted }].slice(-20);
   const changed = a.since ? gitChanged(root, a.since) : [...added, ...modified];
-  const changedCode = changed.filter(c => c in nodes);
+  const changedCode = changed.filter(c => Object.hasOwn(nodes, c));
   const delta = { since: a.since || 'last-scan', changed: changedCode,
-    deleted: a.since ? changed.filter(c => !(c in nodes) && c in old) : deleted,
+    deleted: a.since ? changed.filter(c => !Object.hasOwn(nodes, c) && Object.hasOwn(old, c)) : deleted,
     files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(graph, changedCode, a.depth), risk: riskOf(graph, changedCode, gitChurn(root), a.depth) };
   writeJson(path.join(d, 'graph.json'), graph);
   writeJson(path.join(d, 'delta-pending.json'), delta);
@@ -376,7 +376,7 @@ function needGraph(root) { const g = loadGraph(root); if (!Object.keys(g.files).
 function normTarget(graph, target) {
   let t = target.replaceAll('\\', '/');
   if (t.startsWith('./')) t = t.slice(2);
-  if (t in graph.files) return t;
+  if (Object.hasOwn(graph.files, t)) return t;
   const hits = Object.keys(graph.files).filter(f => f.endsWith('/' + t) || f.split('/').pop() === t);
   if (hits.length === 1) return hits[0];
   die(`code-atlas: ${target} not found in graph${hits.length ? ' (ambiguous: ' + hits.slice(0, 5).join(', ') + ')' : ''}`);
@@ -467,7 +467,7 @@ function checkBoundaries(graph, config) {
     if (!frm.length || !deny.length) continue;
     for (const e of graph.edges || []) {
       if (!kinds.includes(e.kind)) continue;
-      if (!(e.from in files) || !(e.to in files)) continue;
+      if (!Object.hasOwn(files, e.from) || !Object.hasOwn(files, e.to)) continue;
       if (matchAny(e.from, frm) && matchAny(e.to, deny)) {
         violations.push({ rule: name, from: e.from, to: e.to, kind: e.kind, label: e.label || '' });
       }
@@ -505,7 +505,7 @@ function cmdRender(root, a) {
   };
   const safe = value => String(value).replace(/[\r\n]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\|/g, '&#124;').replace(/\[/g, '&#91;').replace(/\]/g, '&#93;').replace(/\(/g, '&#40;').replace(/\)/g, '&#41;').replace(/`/g, '&#96;').replace(/\\/g, '&#92;');
   const mermaidLabel = value => String(value).replace(/\\/g, '/').replace(/[\r\n]/g, ' ').replace(/"/g, "'").replace(/\[/g, '(').replace(/\]/g, ')').replace(/</g, '(').replace(/>/g, ')');
-  const contexts = Object.create(null), contextEdges = new Map(), indeg = {}, adjacency = {};
+  const contexts = Object.create(null), contextEdges = new Map(), indeg = Object.create(null), adjacency = Object.create(null);
   for (const f of Object.keys(files)) (contexts[contextOf(f)] ||= []).push(f);
   for (const edge of edges) {
     const src = edge.from, dst = edge.to;
@@ -569,7 +569,7 @@ function cmdRender(root, a) {
     let hasChanges = false;
     for (const key of ['added', 'modified', 'deleted']) if (snap[key].length) {
       hasChanges = true;
-      L.push(`- **${lab[key]}:** ${snap[key].slice(0, 100).map(f => f in files ? link(f) : mdCode(f)).join(', ')}`);
+      L.push(`- **${lab[key]}:** ${snap[key].slice(0, 100).map(f => Object.hasOwn(files, f) ? link(f) : mdCode(f)).join(', ')}`);
     }
     if (!hasChanges) L.push(lab.none);
   } else L.push(lab.none);
@@ -600,7 +600,7 @@ function parseArgs(argv) {
       a.depth = Number(raw);
     } else if (k === '--since') a.since = v();
     else if (k === '--pr-summary') a.prSummary = v(); else if (k === '--quiet') a.quiet = true; else if (k === '--json') a.json = true; else if (k === '--strict') a.strict = true;
-    else if (k === '--lang') { a.lang = v(); if (!(a.lang in T)) die('code-atlas: --lang must be en or ar'); }
+    else if (k === '--lang') { a.lang = v(); if (!(Object.hasOwn(T, a.lang))) die('code-atlas: --lang must be en or ar'); }
     else if (k === '--out') a.out = v(); else if (!k.startsWith('--') && !a.target) a.target = k; else die(usage);
   }
   if ((a.cmd === 'impact' || a.cmd === 'slice') && !a.target) die(usage);

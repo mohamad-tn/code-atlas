@@ -79,16 +79,69 @@ class ScanTests(Base):
         self.assertTrue(expected <= e, expected - e)
 
     def test_frameworks_and_drift(self):
+        additions = {
+            "api/Http/OrdersController.cs": "using Microsoft.AspNetCore.Mvc;\npublic class OrdersController {}\n",
+            "api/Core/DomainModel.cs": "namespace Shop.Core;\npublic class DomainModel {}\n",
+            "web/react/App.tsx": "import React from 'react';\nexport const App = () => <main />;\n",
+            "web/server/app.js": "import express from 'express';\nexport const app = express();\n",
+        }
+        for relative, source in additions.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, "utf-8")
         self.scan()
         f = self.graph()["files"]
         self.assertEqual(f["api/Orders/OrderAppService.cs"]["framework"], "abp")
+        self.assertEqual(f["api/Http/OrdersController.cs"]["framework"], "aspnet")
+        self.assertEqual(f["api/Core/DomainModel.cs"]["framework"], "dotnet")
         self.assertEqual(f["admin/src/app/stock.component.ts"]["framework"], "angular")
         self.assertEqual(f["web/app/checkout/page.tsx"]["framework"], "nextjs")
+        self.assertEqual(f["web/react/App.tsx"]["framework"], "react")
+        self.assertEqual(f["web/server/app.js"]["framework"], "node-server")
         self.assertTrue(any(d.startswith("layer-bypass") for d in f["api/Orders/OrderAppService.cs"]["drift"]))
         self.assertTrue(any(d.startswith("component-uses-httpclient") for d in f["admin/src/app/stock.component.ts"]["drift"]))
         self.assertIn("client-imports-server-only: @prisma/client", f["web/app/checkout/page.tsx"]["drift"])
         self.assertTrue(f["web/tests/cart.test.ts"]["test"])
         self.assertFalse(f["web/lib/cart.ts"]["test"])
+
+    def test_node_maps_handle_source_derived_prototype_keys(self):
+        (self.repo / "api/Orders/SpecialTypes.cs").write_text(
+            "namespace Shop.Orders;\npublic class constructor {}\npublic class toString {}\npublic class __proto__ {}\n", "utf-8")
+        (self.repo / "api/Orders/SpecialUser.cs").write_text(
+            "namespace Shop.Orders;\n// constructor toString __proto__\n"
+            "public class SpecialUser { public void Use() { var a = typeof(constructor); "
+            "var b = typeof(toString); var c = typeof(__proto__); } }\n", "utf-8")
+        (self.repo / "svc/constructor").mkdir(parents=True)
+        (self.repo / "svc/constructor/store.go").write_text("package constructor\ntype Store struct{}\n", "utf-8")
+        (self.repo / "svc/cmd/prototype_main.go").write_text(
+            'package main\nimport _ "example.com/shop/svc/constructor"\n', "utf-8")
+        (self.repo / "web/lib/prototype-publish.js").write_text(
+            "publish('constructor'); publish('toString'); publish('__proto__');\n", "utf-8")
+        (self.repo / "web/lib/prototype-consume.js").write_text(
+            "bus.on('constructor', f); bus.on('toString', f); bus.on('__proto__', f);\n", "utf-8")
+        (self.repo / "proto/invalid.proto").write_text(
+            'syntax = "proto3";\nimport "constructor";\nmessage Invalid {}\n', "utf-8")
+
+        self.scan(PY)
+        python_graph = self.graph()
+        shutil.rmtree(self.repo / ".code-atlas")
+        if NODE:
+            self.scan(JS)
+            node_graph = self.graph()
+            self.assertEqual(node_graph["files"], python_graph["files"])
+            self.assertEqual(node_graph["edges"], python_graph["edges"])
+            missing = run([*JS, "impact", "constructor", "--root", str(self.repo)], check=False)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("not found", missing.stderr)
+            graph = node_graph
+        else:
+            graph = python_graph
+
+        edges = {(e["from"], e["to"], e["kind"]) for e in graph["edges"]}
+        self.assertIn(("api/Orders/SpecialUser.cs", "api/Orders/SpecialTypes.cs", "ref"), edges)
+        self.assertIn(("svc/cmd/prototype_main.go", "svc/constructor/store.go", "import"), edges)
+        self.assertIn(("web/lib/prototype-publish.js", "web/lib/prototype-consume.js", "event"), edges)
+        self.assertFalse(any(e[0] == "proto/invalid.proto" and e[1] == "constructor" for e in edges))
 
     def test_secret_sentinel_not_in_outputs(self):
         self.scan()
@@ -406,6 +459,27 @@ class BoundaryTests(Base):
         self.assertTrue(any(v["kind"] == "event" for v in json.loads(bad.stdout)["violations"]))
 
 
+class ViewerAccessibilityTests(unittest.TestCase):
+    def test_dashboard_panel_and_graph_controls_are_localized_and_keyboard_accessible(self):
+        viewer = (SKILL / "assets" / "atlas-viewer.html").read_text("utf-8")
+        for marker in (
+            'id="toggle-files"', 'aria-controls="file-panel-body"',
+            'id:"toggle-details"', '"aria-controls":"detail-panel"',
+            'id:"graph-expand"', '"aria-controls":"graph-card"',
+            'document.addEventListener("keydown"', 'ev.key==="Escape"',
+            '.chrome{position:sticky', '.app.files-collapsed',
+            '.graph-layout.details-collapsed', '.graph-card.expanded',
+        ):
+            self.assertIn(marker, viewer)
+        self.assertIn('hideFiles:', viewer)
+        self.assertIn('showFiles:', viewer)
+        self.assertIn('hideDetails:', viewer)
+        self.assertIn('showDetails:', viewer)
+        self.assertIn('expandGraph:', viewer)
+        self.assertIn('collapseGraph:', viewer)
+        self.assertIn('ar:{title:', viewer)
+
+
 class PackagingAndActionTests(unittest.TestCase):
     def test_polyglot_example_is_self_contained_and_links_resolve(self):
         fixture = HERE / "fixtures" / "polyglot"
@@ -439,14 +513,14 @@ class PackagingAndActionTests(unittest.TestCase):
             run([NPM, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--ignore-scripts", str(package)])
             installed = prefix / "node_modules" / "code-atlas-repository"
             result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
-            self.assertEqual(result.stdout.strip(), "1.4.2")
+            self.assertEqual(result.stdout.strip(), "1.4.3")
             self.assertTrue((prefix / "node_modules/.bin/code-atlas").exists() or
                             (prefix / "node_modules/.bin/code-atlas.cmd").exists())
         finally:
             shutil.rmtree(prefix, ignore_errors=True)
 
     def test_version_metadata_is_synchronized(self):
-        version = "1.4.2"
+        version = "1.4.3"
         self.assertIn(f'VERSION = "{version}"', (SKILL / "scripts/atlas.py").read_text("utf-8"))
         self.assertIn(f"const VERSION = '{version}'", (SKILL / "scripts/atlas.mjs").read_text("utf-8"))
         self.assertEqual(json.loads((HERE.parent / "package.json").read_text("utf-8"))["version"], version)
@@ -461,7 +535,7 @@ class WindowsLauncherTests(unittest.TestCase):
     def test_cmd_launcher(self):
         launcher = SKILL / "scripts" / "atlas.cmd"
         result = run([shutil.which("cmd") or "cmd.exe", "/c", "call", str(launcher), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.4.2")
+        self.assertEqual(result.stdout.strip(), "1.4.3")
 
     def test_cmd_falls_back_from_old_node(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -471,7 +545,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shutil.which("cmd") or "cmd.exe", "/c", "call",
                           str(SKILL / "scripts" / "atlas.cmd"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.4.2")
+            self.assertEqual(result.stdout.strip(), "1.4.3")
 
     def test_powershell_launcher(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -479,7 +553,7 @@ class WindowsLauncherTests(unittest.TestCase):
             self.skipTest("PowerShell is unavailable")
         result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                       str(SKILL / "scripts" / "atlas.ps1"), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.4.2")
+        self.assertEqual(result.stdout.strip(), "1.4.3")
 
     def test_powershell_falls_back_from_old_node(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -492,7 +566,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                           str(SKILL / "scripts" / "atlas.ps1"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.4.2")
+            self.assertEqual(result.stdout.strip(), "1.4.3")
 
 if __name__ == "__main__":
     unittest.main()

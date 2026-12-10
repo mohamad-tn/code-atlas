@@ -27,13 +27,13 @@
 
 ## تنزيل أطلس الكود
 
-النسخة الموثقة هنا هي **v1.4.2**. توفر [صفحة الإصدارات](https://github.com/mohamad-tn/code-atlas/releases) ملفات تنزيل مرتبطة بإصدار محدد. يحتوي **ZIP المهارة** على المهارة وسكربتات التحليل، أما **ZIP المصدر** فيحتوي المستودع كاملًا، بما فيه الاختبارات وحزمة CLI. هذه ملفات مصدر وليست مُثبّتًا أصليًا أو ملفًا تنفيذيًا جاهزًا.
+النسخة الموثقة هنا هي **v1.4.3**. توفر [صفحة الإصدارات](https://github.com/mohamad-tn/code-atlas/releases) ملفات تنزيل مرتبطة بإصدار محدد. يحتوي **ZIP المهارة** على المهارة وسكربتات التحليل، أما **ZIP المصدر** فيحتوي المستودع كاملًا، بما فيه الاختبارات وحزمة CLI. هذه ملفات مصدر وليست مُثبّتًا أصليًا أو ملفًا تنفيذيًا جاهزًا.
 
-- [تنزيل ZIP المهارة للإصدار v1.4.2](https://github.com/mohamad-tn/code-atlas/releases/download/v1.4.2/code-atlas-skill-v1.4.2.zip)
-- [تنزيل ZIP المصدر للإصدار v1.4.2](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.4.2.zip)
+- [تنزيل ZIP المهارة للإصدار v1.4.3](https://github.com/mohamad-tn/code-atlas/releases/download/v1.4.3/code-atlas-skill-v1.4.3.zip)
+- [تنزيل ZIP المصدر للإصدار v1.4.3](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.4.3.zip)
 - [عرض جميع الإصدارات وملفات التحقق](https://github.com/mohamad-tn/code-atlas/releases)
 
-ينشر سير الإصدار ملف `SHA256SUMS` إلى جانب ZIP المهارة. في Linux، بعد تنزيل الملفين إلى المجلد نفسه، تحقّق بالأمر `sha256sum -c SHA256SUMS`. في macOS استخدم `shasum -a 256 -c SHA256SUMS`. في Windows قارن القيمة المتوقعة في `SHA256SUMS` مع ناتج `(Get-FileHash .\code-atlas-skill-v1.4.2.zip -Algorithm SHA256).Hash`؛ لا تهم حالة الأحرف السداسية. نزّل الملفات من إصدار تثق به فقط.
+ينشر سير الإصدار ملف `SHA256SUMS` إلى جانب ZIP المهارة. في Linux، بعد تنزيل الملفين إلى المجلد نفسه، تحقّق بالأمر `sha256sum -c SHA256SUMS`. في macOS استخدم `shasum -a 256 -c SHA256SUMS`. في Windows قارن القيمة المتوقعة في `SHA256SUMS` مع ناتج `(Get-FileHash .\code-atlas-skill-v1.4.3.zip -Algorithm SHA256).Hash`؛ لا تهم حالة الأحرف السداسية. نزّل الملفات من إصدار تثق به فقط.
 
 ## المتطلبات والأنظمة المدعومة
 
@@ -66,7 +66,7 @@
 **Linux / macOS (Bash):**
 
 ```bash
-git clone --depth 1 --branch v1.4.2 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.4.3 https://github.com/mohamad-tn/code-atlas.git
 mkdir -p "$HOME/.claude/skills"
 cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 ```
@@ -76,7 +76,7 @@ cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 **Windows PowerShell:**
 
 ```powershell
-git clone --depth 1 --branch v1.4.2 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.4.3 https://github.com/mohamad-tn/code-atlas.git
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse -Force ".\code-atlas\skills\code-atlas" "$HOME\.claude\skills\code-atlas"
 ```
@@ -94,14 +94,14 @@ code-atlas scan --root .
 code-atlas render --root . --lang ar
 ```
 
-افتح `CODE_ATLAS.html` في المتصفح لاستكشاف اللوحة التفاعلية، أو اقرأ `CODE_ATLAS.md`. ثم اطلب من الوكيل مثلًا: «عرّفني بهذا المستودع اعتمادًا على خريطة Code Atlas: اشرح السياقات الرئيسية والملفات المحورية، وميّز العلاقات التقديرية من المؤكدة، واقترح ما أقرأه أولًا». لا يلزم وجود تغيير معلّق أو طلب دمج.
+افتح `CODE_ATLAS.html` في المتصفح لاستكشاف اللوحة التفاعلية، أو اقرأ `CODE_ATLAS.md`. يمكن طي قائمة الملفات ولوحة التفاصيل لتوسيع مساحة المخطط؛ اختر **توسيع المخطط** للتركيز عليه واضغط **Escape** لإغلاقه. يبقى الرأس وشريط التبويبات ثابتين معًا أثناء التمرير على سطح المكتب. ثم اطلب من الوكيل مثلًا: «عرّفني بهذا المستودع اعتمادًا على خريطة Code Atlas: اشرح السياقات الرئيسية والملفات المحورية، وميّز العلاقات التقديرية من المؤكدة، واقترح ما أقرأه أولًا». لا يلزم وجود تغيير معلّق أو طلب دمج.
 
 ### تثبيت CLI (اختياري)
 
 المشروع **غير منشور في سجل npm**. ثبّت CLI مباشرة من وسم Git محدد (يتطلب npm وGit والإنترنت وقت التثبيت):
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.2
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.3
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang ar
