@@ -1,6 +1,6 @@
 {
   "name": "code-atlas-repository",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "Offline, dependency-aware code maps and impact analysis for AI coding agents.",
   "license": "MIT",

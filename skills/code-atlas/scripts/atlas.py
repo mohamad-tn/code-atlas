@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 SCHEMA = "3.0.0"
 MAX_BYTES = 1_000_000
 IGNORE_DIRS = {".git", ".code-atlas", "node_modules", "bin", "obj", "dist", "build", "out", "target",
@@ -784,6 +784,8 @@ def main(argv=None):
         p.add_argument("--root", default=".")
         p.add_argument("--depth", type=int, default=3)
     args = ap.parse_args(argv)
+    if args.depth < 0:
+        ap.error("--depth must be a non-negative integer")
     root = Path(args.root).resolve()
     if not root.is_dir():
         sys.exit("code-atlas: root is not a directory: %s" % root)

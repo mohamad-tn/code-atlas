@@ -3,7 +3,7 @@ name: code-atlas
 description: Offline, dependency-free code maps for AI coding agents. Use for repository onboarding even when no files changed, blast-radius analysis, test selection, session or PR summaries, and a living CODE_ATLAS.md plus interactive map. Runs on Python 3.10+ or Node.js 18+. Scans .py, .ts/.tsx/.mts/.cts, .js/.jsx/.mjs/.cjs, .cs, .go and .proto; framework labels are heuristic. English and Arabic.
 license: MIT
 metadata:
-  version: "1.4.1"
+  version: "1.4.2"
   repository: https://github.com/mohamad-tn/code-atlas
 ---
 
@@ -21,7 +21,7 @@ Build a local, incremental dependency graph in `.code-atlas/`. Use it for change
 
 The Windows launchers choose Node.js 18+ if available, otherwise Python 3.10+ (`py -3` before `python`); they skip unsupported versions. Do not tell the user that an unsupported Node/Python version will work. If PowerShell blocks the script, suggest a one-off process with `-ExecutionPolicy Bypass`; do not change the machine-wide policy.
 
-The CLI can also be installed globally from GitHub with `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.1` (requires Node.js 18+, npm, Git and internet access). This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
+The CLI can also be installed globally from GitHub with `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.2` (requires Node.js 18+, npm, Git and internet access). This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
 
 ## Language and audience
 

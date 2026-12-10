@@ -2,6 +2,14 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.4.2] - 2026-12-10
+
+### Improved
+- Dependency graphs now color-code import, type-reference, and event edges to match the legend.
+- File-level relationships use a deterministic dependency-layer layout; parallel edge kinds are grouped and explained in the detail panel.
+- Added explicit Fit and Reset view controls to make graph navigation easier.
+- Made the polyglot example self-contained so its generated file links resolve, and refreshed the interactive demo and reports.
+
 ## [1.4.1] - 2026-12-09
 
 ### Added

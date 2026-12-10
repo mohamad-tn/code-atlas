@@ -1,12 +1,14 @@
 """End-to-end tests for both scanners. Run: python3 -m unittest discover -s tests -v"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import unquote
 
 HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent / "skills" / "code-atlas"
@@ -129,6 +131,15 @@ class ScanTests(Base):
         self.assertEqual(res["targets"], ["web/lib/format.ts"])
         self.assertEqual(res["impacted"][0], {"file": "web/lib/cart.ts", "distance": 1})
         self.assertIn("web/tests/cart.test.ts", res["tests"])
+        zero_py = json.loads(run([*PY, "impact", "format.ts", "--root", str(self.repo), "--depth", "0", "--json"]).stdout)
+        self.assertEqual(zero_py["impacted"], [])
+        if NODE:
+            zero_js = json.loads(run([*JS, "impact", "format.ts", "--root", str(self.repo), "--depth", "0", "--json"]).stdout)
+            self.assertEqual(zero_py, zero_js)
+            negative_js = run([*JS, "impact", "format.ts", "--root", str(self.repo), "--depth", "-1"], check=False)
+            self.assertNotEqual(negative_js.returncode, 0)
+        negative = run([*PY, "impact", "format.ts", "--root", str(self.repo), "--depth", "-1"], check=False)
+        self.assertNotEqual(negative.returncode, 0)
         res = json.loads(run([*PY, "impact", "svc/inventory/store.go", "--root", str(self.repo), "--json"]).stdout)
         self.assertEqual(res["untested_targets"], ["svc/inventory/store.go"])
         sl = json.loads(run([*PY, "slice", "web/lib/cart.ts", "--root", str(self.repo)]).stdout)
@@ -176,6 +187,10 @@ class RenderTests(Base):
             self.assertIn('"risk"', html)
             self.assertIn('data-role="pm"', html)
             self.assertIn('data-tab="radar"', html)
+            self.assertIn('kindMixed:"mixed relation"', html)
+            self.assertIn('kindMixed:"علاقة مختلطة"', html)
+            self.assertIn('legendItem("mixed")', html)
+            self.assertIn('.legend i.mixed', html)
             self.assertNotIn('1,140', html)
             self.assertNotIn('Session #18', html)
             md = (self.repo / "CODE_ATLAS.md").read_text("utf-8")
@@ -392,6 +407,23 @@ class BoundaryTests(Base):
 
 
 class PackagingAndActionTests(unittest.TestCase):
+    def test_polyglot_example_is_self_contained_and_links_resolve(self):
+        fixture = HERE / "fixtures" / "polyglot"
+        example = HERE.parent / "examples" / "polyglot"
+        for source in fixture.rglob("*"):
+            if source.is_file():
+                relative = source.relative_to(fixture)
+                self.assertEqual(source.read_bytes(), (example / relative).read_bytes(), str(relative))
+        for name in ("CODE_ATLAS.md", "CODE_ATLAS.ar.md"):
+            report = example / name
+            for target in re.findall(r"\]\(([^)]+)\)", report.read_text("utf-8")):
+                target = unquote(target.split()[0].strip("<>"))
+                if target.startswith(("http:", "https:", "mailto:", "#")):
+                    continue
+                relative = target.split("#", 1)[0].split("?", 1)[0]
+                if relative:
+                    self.assertTrue((example / relative).exists(), f"{name}: {target}")
+
     def test_action_wires_boundary_input_to_strict_check(self):
         text = (HERE.parent / "action.yml").read_text("utf-8")
         self.assertIn("check_boundaries:", text)
@@ -407,14 +439,14 @@ class PackagingAndActionTests(unittest.TestCase):
             run([NPM, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--ignore-scripts", str(package)])
             installed = prefix / "node_modules" / "code-atlas-repository"
             result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
-            self.assertEqual(result.stdout.strip(), "1.4.1")
+            self.assertEqual(result.stdout.strip(), "1.4.2")
             self.assertTrue((prefix / "node_modules/.bin/code-atlas").exists() or
                             (prefix / "node_modules/.bin/code-atlas.cmd").exists())
         finally:
             shutil.rmtree(prefix, ignore_errors=True)
 
     def test_version_metadata_is_synchronized(self):
-        version = "1.4.1"
+        version = "1.4.2"
         self.assertIn(f'VERSION = "{version}"', (SKILL / "scripts/atlas.py").read_text("utf-8"))
         self.assertIn(f"const VERSION = '{version}'", (SKILL / "scripts/atlas.mjs").read_text("utf-8"))
         self.assertEqual(json.loads((HERE.parent / "package.json").read_text("utf-8"))["version"], version)
@@ -429,7 +461,7 @@ class WindowsLauncherTests(unittest.TestCase):
     def test_cmd_launcher(self):
         launcher = SKILL / "scripts" / "atlas.cmd"
         result = run([shutil.which("cmd") or "cmd.exe", "/c", "call", str(launcher), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.4.1")
+        self.assertEqual(result.stdout.strip(), "1.4.2")
 
     def test_cmd_falls_back_from_old_node(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -439,7 +471,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shutil.which("cmd") or "cmd.exe", "/c", "call",
                           str(SKILL / "scripts" / "atlas.cmd"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.4.1")
+            self.assertEqual(result.stdout.strip(), "1.4.2")
 
     def test_powershell_launcher(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -447,7 +479,7 @@ class WindowsLauncherTests(unittest.TestCase):
             self.skipTest("PowerShell is unavailable")
         result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                       str(SKILL / "scripts" / "atlas.ps1"), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.4.1")
+        self.assertEqual(result.stdout.strip(), "1.4.2")
 
     def test_powershell_falls_back_from_old_node(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -460,7 +492,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                           str(SKILL / "scripts" / "atlas.ps1"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.4.1")
+            self.assertEqual(result.stdout.strip(), "1.4.2")
 
 if __name__ == "__main__":
     unittest.main()

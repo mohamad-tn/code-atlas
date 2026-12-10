@@ -25,13 +25,13 @@ The dashboard is interactive and responsive, supports English and Arabic (includ
 
 ## Download Code Atlas
 
-The current version documented here is **v1.4.1**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
+The current version documented here is **v1.4.2**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
 
-- [Download the v1.4.1 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.4.1/code-atlas-skill-v1.4.1.zip)
-- [Download the v1.4.1 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.4.1.zip)
+- [Download the v1.4.2 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.4.2/code-atlas-skill-v1.4.2.zip)
+- [Download the v1.4.2 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.4.2.zip)
 - [Open all releases and checksums](https://github.com/mohamad-tn/code-atlas/releases)
 
-The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.4.1.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
+The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.4.2.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
 
 ## Requirements and platform support
 
@@ -64,7 +64,7 @@ Use this when you want an AI agent to invoke Code Atlas as a skill. The general 
 **Linux / macOS (Bash):**
 
 ```bash
-git clone --depth 1 --branch v1.4.1 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.4.2 https://github.com/mohamad-tn/code-atlas.git
 mkdir -p "$HOME/.claude/skills"
 cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 ```
@@ -74,7 +74,7 @@ Change the destination to the location for your agent, or use a project-local fo
 **Windows PowerShell:**
 
 ```powershell
-git clone --depth 1 --branch v1.4.1 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.4.2 https://github.com/mohamad-tn/code-atlas.git
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse -Force ".\code-atlas\skills\code-atlas" "$HOME\.claude\skills\code-atlas"
 ```
@@ -99,7 +99,7 @@ Open `CODE_ATLAS.html` in a browser for the interactive dashboard, or read `CODE
 The repository is **not published to the npm registry**. Install its CLI directly from a versioned Git tag (requires npm, Git and internet access):
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.1
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.2
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang en
