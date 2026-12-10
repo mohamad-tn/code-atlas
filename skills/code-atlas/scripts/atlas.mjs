@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
@@ -594,7 +594,11 @@ function parseArgs(argv) {
   if (!['scan', 'impact', 'slice', 'render', 'check'].includes(a.cmd)) die(usage);
   for (let i = 1; i < argv.length; i++) {
     const k = argv[i], v = () => (i + 1 < argv.length ? argv[++i] : die(`code-atlas: ${k} needs a value`));
-    if (k === '--root') a.root = v(); else if (k === '--depth') a.depth = parseInt(v(), 10) || 3; else if (k === '--since') a.since = v();
+    if (k === '--root') a.root = v(); else if (k === '--depth') {
+      const raw = v();
+      if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) die('code-atlas: --depth must be a non-negative integer');
+      a.depth = Number(raw);
+    } else if (k === '--since') a.since = v();
     else if (k === '--pr-summary') a.prSummary = v(); else if (k === '--quiet') a.quiet = true; else if (k === '--json') a.json = true; else if (k === '--strict') a.strict = true;
     else if (k === '--lang') { a.lang = v(); if (!(a.lang in T)) die('code-atlas: --lang must be en or ar'); }
     else if (k === '--out') a.out = v(); else if (!k.startsWith('--') && !a.target) a.target = k; else die(usage);
