@@ -21,17 +21,17 @@
 | Review a pull request | A fork-safe GitHub Action posts impact, tests and an explained risk score on same-repository PRs |
 | Enforce architecture boundaries | Optional `code-atlas.boundaries.json` rules checked locally or in CI |
 
-The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, context navigation and impact exploration. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
+The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels and an expanded graph. It stores only interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
 
 ## Download Code Atlas
 
-The current version documented here is **v1.4.3**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
+The current version documented here is **v1.5.0**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
 
-- [Download the v1.4.3 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.4.3/code-atlas-skill-v1.4.3.zip)
-- [Download the v1.4.3 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.4.3.zip)
+- [Download the v1.5.0 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.5.0/code-atlas-skill-v1.5.0.zip)
+- [Download the v1.5.0 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.5.0.zip)
 - [Open all releases and checksums](https://github.com/mohamad-tn/code-atlas/releases)
 
-The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.4.3.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
+The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.5.0.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
 
 ## Requirements and platform support
 
@@ -64,7 +64,7 @@ Use this when you want an AI agent to invoke Code Atlas as a skill. The general 
 **Linux / macOS (Bash):**
 
 ```bash
-git clone --depth 1 --branch v1.4.3 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.5.0 https://github.com/mohamad-tn/code-atlas.git
 mkdir -p "$HOME/.claude/skills"
 cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 ```
@@ -74,7 +74,7 @@ Change the destination to the location for your agent, or use a project-local fo
 **Windows PowerShell:**
 
 ```powershell
-git clone --depth 1 --branch v1.4.3 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.5.0 https://github.com/mohamad-tn/code-atlas.git
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse -Force ".\code-atlas\skills\code-atlas" "$HOME\.claude\skills\code-atlas"
 ```
@@ -92,14 +92,14 @@ code-atlas scan --root .
 code-atlas render --root . --lang en
 ```
 
-Open `CODE_ATLAS.html` in a browser for the interactive dashboard, or read `CODE_ATLAS.md`. The file list and details panel can be collapsed to give the graph more room; use **Expand graph** for a focused view and press **Escape** to close it. The header and view tabs stay together while scrolling on desktop. Then ask your agent something concrete, for example: *“Orient me to this repository: explain the main contexts and central files from the Code Atlas map, call out uncertain or heuristic links, and tell me what to read first.”* No pending change or pull request is required.
+Open `CODE_ATLAS.html` in a browser for the interactive dashboard, or read `CODE_ATLAS.md`. Search by path or detected symbol from the shared search bar; press `/` or `Ctrl/⌘+K` to focus it, and press **Escape** to clear a query. Relationship filters narrow the map and its direct details without changing scan data. The file list and details panel can be collapsed; use **Expand graph** for a focused view. The dashboard remembers language, audience, map mode, relationship filters and panel visibility locally, but never stores the search query or selected file. Then ask your agent something concrete, for example: *“Orient me to this repository: explain the main contexts and central files from the Code Atlas map, call out uncertain or heuristic links, and tell me what to read first.”* No pending change or pull request is required.
 
 ### Install the CLI (optional)
 
 The repository is **not published to the npm registry**. Install its CLI directly from a versioned Git tag (requires npm, Git and internet access):
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.4.3
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.5.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang en
@@ -210,7 +210,7 @@ Inside Git, file selection uses tracked files plus unignored untracked files and
 
 Scanning and rendering run locally without telemetry or network calls, and the scanner never executes project code. The graph stores repository-derived metadata: file paths, sizes and hashes, detected symbol names and line numbers, import specifiers/module paths, namespace/type metadata, test labels, heuristic warnings and event names (which may have been string literals in source). For C#, it also stores identifier-like word tokens extracted from the whole file to match approximate type references; these can include words from comments or string literals. Optional `notes.en` / `notes.ar` entries are user-written text. It does not store whole source lines or whole source files. Metadata and notes can still be sensitive; review graph files and reports before sharing them.
 
-Downloading, installing, using the GitHub Action, or asking an AI agent to inspect repository content has separate network/provider behavior. The GitHub Action uses GitHub APIs to publish a PR comment when permitted; an agent may transmit context according to that agent service's own policies. The dashboard itself is self-contained and loads no remote assets. See [SECURITY.md](SECURITY.md); security fixes are provided for the latest release.
+Downloading, installing, using the GitHub Action, or asking an AI agent to inspect repository content has separate network/provider behavior. The GitHub Action uses GitHub APIs to publish a PR comment when permitted; an agent may transmit context according to that agent service's own policies. The dashboard itself is self-contained and loads no remote assets. It may save only language, audience, map mode, relationship filters and panel visibility in the browser’s `localStorage`; it does not save search queries or selected files, and storage errors do not block the dashboard. See [SECURITY.md](SECURITY.md); security fixes are provided for the latest release.
 
 ## Contributing
 
