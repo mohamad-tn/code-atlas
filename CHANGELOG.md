@@ -2,6 +2,19 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-11
+
+### Added
+- Added a shared path-and-symbol search that filters the file browser and visible map results, with `/` and `Ctrl/⌘+K` shortcuts and Escape-to-clear behavior.
+- Added accessible relationship-kind filters for imports, type references and events; the visible graph and direct relationship details follow the active filters.
+- Added privacy-limited local preferences for language, audience, map mode, relationship filters and panel visibility. Search text and selected files are never persisted, and storage failures are ignored safely.
+
+### Improved
+- Refined the dashboard into a calmer workspace with compact summary metrics, a prominent search surface and a more restrained palette inspired by the supplied business-app reference.
+- Improved small-screen layout and Arabic RTL handling, keeping the map primary on narrow screens while preserving access to the file browser.
+- Added Node-backed behavior tests for search results, edge filters, keyboard shortcut targeting and malformed or unavailable browser storage.
+- Refreshed the bilingual polyglot reports and Pages demo for v1.5.0.
+
 ## [1.4.3] - 2026-12-10
 
 ### Fixed
