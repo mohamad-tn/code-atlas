@@ -2,6 +2,16 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.4.3] - 2026-12-10
+
+### Fixed
+- Node.js scanning now uses prototype-safe maps and own-property checks for source-derived names, preventing C# identifiers such as `constructor` from crashing scans and preventing false Proto import matches.
+- Added cross-language regression coverage for C# ABP-style projects, Go module paths, event labels, and Protocol Buffers imports, including Python/Node graph parity.
+
+### Improved
+- The standalone dashboard can collapse the file list and details panel, expand the graph into a keyboard-dismissible view, and keeps the header and tabs together on desktop.
+- Added English and Arabic control labels, RTL-aware selection styling, and responsive layout behavior for the new controls.
+
 ## [1.4.2] - 2026-12-10
 
 ### Improved
