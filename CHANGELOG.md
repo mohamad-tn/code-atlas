@@ -2,6 +2,23 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-12
+
+### Added
+- Selectable scan-history views: per-scan cards, a change table and retained-scan counts, with the 20-set limit and non-Git scope disclosed.
+- Risk and quality views for scored snapshot rankings, detected test paths and architecture warnings; list caps are disclosed and missing scores are not fabricated.
+- Guided onboarding and signal-index views with source-linked navigation, plus human, impact/test and structured JSON export modes.
+- Export copy/download actions and explicit truncation metadata for bounded symbol and indirect-impact lists.
+
+### Improved
+- Stored only allowlisted view-mode preferences; search text and selected paths remain local-memory-only.
+- Clarified risk snapshot and test-path limitations in the dashboard, including that scores are not time trends and test paths are not coverage.
+- Expanded keyboard-accessible controls and bilingual English/Arabic labels for new views.
+
+### Documentation
+- Explained Code Atlas's reusable, repository-grounded value compared with one-off AI-generated dashboards.
+- Documented manual CLI and agent-assisted workflows, host-specific skill invocation (including `/code-atlas` support examples), and repository-scoped output lifecycle in both READMEs and `SKILL.md`.
+
 ## [1.5.0] - 2026-12-11
 
 ### Added

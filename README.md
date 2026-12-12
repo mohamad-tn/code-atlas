@@ -21,17 +21,19 @@
 | Review a pull request | A fork-safe GitHub Action posts impact, tests and an explained risk score on same-repository PRs |
 | Enforce architecture boundaries | Optional `code-atlas.boundaries.json` rules checked locally or in CI |
 
-The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels and an expanded graph. It stores only interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
+Code Atlas is a reusable analysis workflow rather than a dashboard invented anew for each prompt. Its local scanner extracts detectable relationships and saves an incremental graph in the target repository. The CLI, skill, reports and CI can reuse that graph and its focused outputs. An AI agent adds task-specific explanation; developers can inspect every file link and verify uncertain edges in source.
+
+The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels, an expanded graph and selectable views for scan history, risk/test signals, onboarding and exports. It stores only allowlisted interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
 
 ## Download Code Atlas
 
-The current version documented here is **v1.5.0**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
+The current version documented here is **v1.6.0**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
 
-- [Download the v1.5.0 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.5.0/code-atlas-skill-v1.5.0.zip)
-- [Download the v1.5.0 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.5.0.zip)
+- [Download the v1.6.0 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.6.0/code-atlas-skill-v1.6.0.zip)
+- [Download the v1.6.0 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.6.0.zip)
 - [Open all releases and checksums](https://github.com/mohamad-tn/code-atlas/releases)
 
-The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.5.0.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
+The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.6.0.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
 
 ## Requirements and platform support
 
@@ -64,7 +66,7 @@ Use this when you want an AI agent to invoke Code Atlas as a skill. The general 
 **Linux / macOS (Bash):**
 
 ```bash
-git clone --depth 1 --branch v1.5.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.6.0 https://github.com/mohamad-tn/code-atlas.git
 mkdir -p "$HOME/.claude/skills"
 cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 ```
@@ -74,7 +76,7 @@ Change the destination to the location for your agent, or use a project-local fo
 **Windows PowerShell:**
 
 ```powershell
-git clone --depth 1 --branch v1.5.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.6.0 https://github.com/mohamad-tn/code-atlas.git
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse -Force ".\code-atlas\skills\code-atlas" "$HOME\.claude\skills\code-atlas"
 ```
@@ -92,14 +94,24 @@ code-atlas scan --root .
 code-atlas render --root . --lang en
 ```
 
-Open `CODE_ATLAS.html` in a browser for the interactive dashboard, or read `CODE_ATLAS.md`. Search by path or detected symbol from the shared search bar; press `/` or `Ctrl/⌘+K` to focus it, and press **Escape** to clear a query. Relationship filters narrow the map and its direct details without changing scan data. The file list and details panel can be collapsed; use **Expand graph** for a focused view. The dashboard remembers language, audience, map mode, relationship filters and panel visibility locally, but never stores the search query or selected file. Then ask your agent something concrete, for example: *“Orient me to this repository: explain the main contexts and central files from the Code Atlas map, call out uncertain or heuristic links, and tell me what to read first.”* No pending change or pull request is required.
+Open `CODE_ATLAS.html` in a browser for the interactive dashboard, or read `CODE_ATLAS.md`. Search by path or detected symbol from the shared search bar; press `/` or `Ctrl/⌘+K` to focus it, and press **Escape** to clear a query. Relationship filters narrow the map and its direct details without changing scan data. The file list and details panel can be collapsed; use **Expand graph** for a focused view. The dashboard remembers language, audience, map mode, relationship filters, panel visibility and section display modes locally, but never stores the search query or selected file. No pending change or pull request is required.
+
+### Choose a workflow
+
+| Workflow | What happens |
+| --- | --- |
+| Manual, no agent | Run `scan` and `render`, then inspect `CODE_ATLAS.html` or `CODE_ATLAS.md`. Use `impact` and `slice` for file-specific questions. |
+| Agent-assisted | Install the skill in a compatible host, then ask for onboarding, impact analysis, test-path review or focused context. The agent reads `SKILL.md`, runs the local scanner, reads the latest delta, and uses `impact` or `slice` when useful. It renders a dashboard when a human-readable report helps. |
+| CI | Use the GitHub Action for pull-request summaries and optional architecture-boundary checks. |
+
+There is no universal slash command for Agent Skills. Each host controls skill discovery and invocation. Claude Code supports `/code-atlas` for an installed skill and may select it automatically when relevant; GitHub Copilot in VS Code offers a slash picker or lets you ask the agent to use a skill. See the official [Claude Code skills guide](https://code.claude.com/docs/en/skills), [VS Code Agent Skills guide](https://code.visualstudio.com/docs/agent-customization/agent-skills) and [Agent Skills standard](https://agentskills.io/). The `/plugin` commands above install or manage the Claude Code plugin; they are not a cross-agent invocation command. `/code-review` is an example Claude Code skill, not a Code Atlas alias. If a host has no slash picker, use its skill selector or ask naturally after confirming the skill is installed.
 
 ### Install the CLI (optional)
 
 The repository is **not published to the npm registry**. Install its CLI directly from a versioned Git tag (requires npm, Git and internet access):
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.5.0
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.6.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang en
@@ -168,6 +180,8 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 - `.code-atlas/atlas.html` and root `CODE_ATLAS.html` — the offline interactive dashboard.
 - `CODE_ATLAS.md` — human-readable orientation report with Mermaid and links to detected files/symbols.
 
+The graph and reports belong to the repository selected by `--root`, not to an individual prompt. `scan` incrementally updates `.code-atlas/graph.json` and replaces `.code-atlas/delta-pending.json` with the latest delta. It retains at most 20 scan change sets; scans that record no file changes do not add a history entry. This is not a Git commit log. `render` overwrites the repository's canonical `CODE_ATLAS.md`, `CODE_ATLAS.html` and `.code-atlas/atlas.html` reports; it does not create a new dashboard per prompt. An agent does not rerun Code Atlas for every chat message: it runs the workflow when the task and host call for it. Later requests can reuse the same on-disk graph when they target the same working copy, but that is separate from the agent provider's conversation memory.
+
 If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore generated data inside that directory; an existing local ignore file is left untouched. The tool does not add rules to your repository's root `.gitignore`. The root reports `CODE_ATLAS.html` and `CODE_ATLAS.md` are not ignored automatically; if you do not want them tracked, add these entries to the target repository's root `.gitignore` (omit any report you do want to commit):
 
 ```gitignore
@@ -210,7 +224,7 @@ Inside Git, file selection uses tracked files plus unignored untracked files and
 
 Scanning and rendering run locally without telemetry or network calls, and the scanner never executes project code. The graph stores repository-derived metadata: file paths, sizes and hashes, detected symbol names and line numbers, import specifiers/module paths, namespace/type metadata, test labels, heuristic warnings and event names (which may have been string literals in source). For C#, it also stores identifier-like word tokens extracted from the whole file to match approximate type references; these can include words from comments or string literals. Optional `notes.en` / `notes.ar` entries are user-written text. It does not store whole source lines or whole source files. Metadata and notes can still be sensitive; review graph files and reports before sharing them.
 
-Downloading, installing, using the GitHub Action, or asking an AI agent to inspect repository content has separate network/provider behavior. The GitHub Action uses GitHub APIs to publish a PR comment when permitted; an agent may transmit context according to that agent service's own policies. The dashboard itself is self-contained and loads no remote assets. It may save only language, audience, map mode, relationship filters and panel visibility in the browser’s `localStorage`; it does not save search queries or selected files, and storage errors do not block the dashboard. See [SECURITY.md](SECURITY.md); security fixes are provided for the latest release.
+Downloading, installing, using the GitHub Action, or asking an AI agent to inspect repository content has separate network/provider behavior. The GitHub Action uses GitHub APIs to publish a PR comment when permitted; an agent may transmit context according to that agent service's own policies. The dashboard itself is self-contained and loads no remote assets. It may save only language, audience, map mode, relationship filters, panel visibility and section display modes in the browser’s `localStorage`; it does not save search queries or selected files, and storage errors do not block the dashboard. See [SECURITY.md](SECURITY.md); security fixes are provided for the latest release.
 
 ## Contributing
 
