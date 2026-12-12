@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',
@@ -263,8 +263,16 @@ function loadGraph(root) {
 }
 
 function gitChanged(root, since) {
-  const out = execFileSync('git', ['-C', root, 'diff', '--name-only', '--no-renames', since + '...HEAD'], { stdio: ['ignore', 'pipe', 'inherit'] });
-  return uniqSorted(out.toString('utf8').split(/\r?\n/).filter(Boolean));
+  const prefix = execFileSync('git', ['-C', root, 'rev-parse', '--show-prefix'], { stdio: ['ignore', 'pipe', 'inherit'] })
+    .toString('utf8').replace(/\r?\n$/, '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, '');
+  const out = execFileSync('git', ['-C', root, 'diff', '--name-only', '-z', '--no-renames', since + '...HEAD'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const paths = out.toString('utf8').split('\0').filter(Boolean), within = [], outside = [];
+  for (const rel of paths) {
+    if (prefix && rel.startsWith(prefix + '/')) within.push(rel.slice(prefix.length + 1));
+    else if (prefix) outside.push(rel);
+    else within.push(rel);
+  }
+  return { within: uniqSorted(within), outside: uniqSorted(outside) };
 }
 
 function reverseIndex(graph) { const rev = Object.create(null); for (const e of graph.edges) (rev[e.to] ||= []).push(e); return rev; }
@@ -327,6 +335,11 @@ function prMarkdown(graph, delta, boundaries = null) {
   if (imp.impacted.length) L.push('<details><summary>Impacted files (reverse dependencies)</summary>', '', ...imp.impacted.slice(0, 100).map(i => `- ${mdCode(i.file)} (distance ${i.distance})`), '', '</details>', '');
   if (imp.tests.length) L.push('**Tests to run:**', '', ...imp.tests.slice(0, 50).map(t => '- ' + mdCode(t)), '');
   if (imp.untested_targets.length) L.push('**Changed files with no test reaching them:**', '', ...imp.untested_targets.slice(0, 50).map(t => '- ' + mdCode(t)), '');
+  if (delta.full_suite_recommended) {
+    L.push('**Broader validation recommended:** This change includes deleted or unindexed paths, so the detected test list may be incomplete. Run the full relevant test suite or review these paths before narrowing CI.', '');
+    if (delta.deleted.length) L.push('Deleted indexed paths:', '', ...delta.deleted.slice(0, 50).map(p => '- ' + mdCode(p)), '');
+    if (delta.unmapped_changes.length) L.push('Paths not represented in this scan:', '', ...delta.unmapped_changes.slice(0, 50).map(p => `- ${mdCode(p.path)} (${p.reason})`), '');
+  }
   if (boundaries) {
     const viol = checkBoundaries(graph, boundaries);
     if (viol.length) {
@@ -340,7 +353,7 @@ function prMarkdown(graph, delta, boundaries = null) {
 }
 
 function cmdScan(root, a) {
-  const d = atlasDir(root), graph = loadGraph(root), old = graph.files, current = listFiles(root);
+  const d = atlasDir(root), graph = loadGraph(root), old = graph.files, oldEdges = [...(graph.edges || [])], current = listFiles(root);
   const added = [], modified = [], deleted = Object.keys(old).filter(r => !Object.hasOwn(current, r)).sort();
   const nodes = Object.create(null);
   for (const [rel, p] of Object.entries(current)) {
@@ -361,15 +374,24 @@ function cmdScan(root, a) {
   graph.stats = { files: Object.keys(nodes).length, edges: graph.edges.length, reparsed: added.length + modified.length,
     added: added.length, modified: modified.length, deleted: deleted.length };
   if (added.length || modified.length || deleted.length) graph.sessions = [...(graph.sessions || []), { at: graph.updated_at, added, modified, deleted }].slice(-20);
-  const changed = a.since ? gitChanged(root, a.since) : [...added, ...modified];
+  const gitChanges = a.since ? gitChanged(root, a.since) : { within: [...added, ...modified], outside: [] };
+  const changed = gitChanges.within;
   const changedCode = changed.filter(c => Object.hasOwn(nodes, c));
-  const delta = { since: a.since || 'last-scan', changed: changedCode,
-    deleted: a.since ? changed.filter(c => !Object.hasOwn(nodes, c) && Object.hasOwn(old, c)) : deleted,
-    files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(graph, changedCode, a.depth), risk: riskOf(graph, changedCode, gitChurn(root), a.depth) };
+  const deletedTargets = a.since ? changed.filter(c => !Object.hasOwn(nodes, c) && Object.hasOwn(old, c)) : deleted;
+  const unmappedChanges = [
+    ...changed.filter(c => !Object.hasOwn(nodes, c) && !Object.hasOwn(old, c)).map(c => ({ path: c, reason: 'not-indexed' })),
+    ...gitChanges.outside.map(c => ({ path: c, reason: 'outside-scan-root' }))
+  ];
+  const impactEdges = [...graph.edges, ...oldEdges.filter(e => deletedTargets.includes(e.to) && Object.hasOwn(nodes, e.from))];
+  const impactGraph = { files: nodes, edges: impactEdges };
+  const impactTargets = uniqSorted([...changedCode, ...deletedTargets]);
+  const delta = { since: a.since || 'last-scan', changed: changedCode, deleted: deletedTargets,
+    unmapped_changes: unmappedChanges, full_suite_recommended: Boolean(unmappedChanges.length || deletedTargets.length),
+    files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(impactGraph, impactTargets, a.depth), risk: riskOf(graph, changedCode, gitChurn(root), a.depth) };
   writeJson(path.join(d, 'graph.json'), graph);
   writeJson(path.join(d, 'delta-pending.json'), delta);
   if (a.prSummary) { const b = loadBoundaries(root); fs.writeFileSync(a.prSummary, prMarkdown(graph, delta, b && b.config), 'utf8'); }
-  if (!a.quiet) { const s = graph.stats; console.log(`[code-atlas] files=${s.files} edges=${s.edges} reparsed=${s.reparsed} added=${s.added} modified=${s.modified} deleted=${s.deleted}`); }
+  if (!a.quiet) { const s = graph.stats; console.log(`[code-atlas] files=${s.files} edges=${s.edges} reparsed=${s.reparsed} added=${s.added} modified=${s.modified} deleted=${s.deleted} unmapped=${unmappedChanges.length} full_suite_recommended=${String(delta.full_suite_recommended).toLowerCase()}`); }
 }
 
 function needGraph(root) { const g = loadGraph(root); if (!Object.keys(g.files).length) die("code-atlas: no graph yet; run 'scan' first"); return g; }

@@ -3,7 +3,7 @@ name: code-atlas
 description: Offline, dependency-free code maps for AI coding agents. Use for repository onboarding even when no files changed, blast-radius analysis, test selection, session or PR summaries, and a living CODE_ATLAS.md plus interactive map. Runs on Python 3.10+ or Node.js 18+. Scans .py, .ts/.tsx/.mts/.cts, .js/.jsx/.mjs/.cjs, .cs, .go and .proto; framework labels are heuristic. English and Arabic.
 license: MIT
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
   repository: https://github.com/mohamad-tn/code-atlas
 ---
 
@@ -29,7 +29,7 @@ Without an agent, run the CLI directly using the commands below. With an agent, 
 
 The Windows launchers choose Node.js 18+ if available, otherwise Python 3.10+ (`py -3` before `python`); they skip unsupported versions. Do not tell the user that an unsupported Node/Python version will work. If PowerShell blocks the script, suggest a one-off process with `-ExecutionPolicy Bypass`; do not change the machine-wide policy.
 
-The CLI can also be installed globally from GitHub with `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.6.0` (requires Node.js 18+, npm, Git and internet access). This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
+The CLI can also be installed globally from GitHub with `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.7.0` (requires Node.js 18+, npm, Git and internet access). This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
 
 ## Language and audience
 
@@ -49,14 +49,14 @@ Use complete script paths—not bare `atlas.py`—unless the `code-atlas` CLI is
 | Check architecture boundaries | `python3 "$SKILL_DIR/scripts/atlas.py" check --root .` |
 | GitHub PR impact workflow | `uses: mohamad-tn/code-atlas@v1` with full-history checkout; use the complete template in `references/ci-pr-workflow.yml` |
 
-The same CLI commands are available via `node "$SKILL_DIR/scripts/atlas.mjs" …` or the Windows launchers above. Use `--help` for options. The `--since` command requires Git, a Git repository, and the requested base ref locally; fetch the base branch if needed. A basic scan also works outside Git.
+The same CLI commands are available via `node "$SKILL_DIR/scripts/atlas.mjs" …` or the Windows launchers above. Use `--help` for options. The `--since` command requires Git, a Git repository, and the requested base ref locally; fetch the base branch if needed. With `--root` inside a monorepo, paths are scoped to that directory; changed sibling paths and paths not represented in the graph are reported as unmapped. A basic scan also works outside Git.
 
 ## Workflow
 
 For onboarding, scan and render the repository even when there are no code changes. Summarize the detected contexts, central files, symbols and event paths; recommend a few files to open first. Separate observed relationships from project meaning that still requires reading source.
 
 1. **Scan first.** Run `scan`. It prints counts (`files`, `edges`, `reparsed`) and creates/updates `.code-atlas/graph.json` and `.code-atlas/delta-pending.json`. It is local, incremental by SHA-256 and does not execute project code.
-2. **Read the focused delta.** Open `.code-atlas/delta-pending.json` for changed files, detected symbols and precomputed impact (`impacted`, `tests`, `untested_targets`). Read source only where needed to explain or edit.
+2. **Read the focused delta.** Open `.code-atlas/delta-pending.json` for changed files, detected symbols and precomputed impact (`impacted`, `tests`, `untested_targets`). If `full_suite_recommended` is true, the delta contains deleted or unmapped paths; do not use its test list alone to narrow CI. Review those paths and run the full relevant suite. Read source only where needed to explain or edit.
 3. **Answer with evidence.** For “what breaks,” run `impact`; report impacted files by distance, detected tests and files with no detected test path. For a session/PR summary, give each changed file's purpose, impact, risks and a concise QA checklist. Before editing a shared file, run `slice` and consider `used_by`, event links and drift hints.
 4. **Render when useful.** Run `render` for a human report or dashboard, especially for repository onboarding. It writes `CODE_ATLAS.md`, root `CODE_ATLAS.html` and `.code-atlas/atlas.html`. The Markdown report links to detected source files and symbols.
 5. **Optional notes.** If the user asks to preserve understanding, add a short note under `graph.json` → `files[path].notes.en` or `.ar`; edit only `notes`. Notes are user-written text and may be sensitive.
@@ -70,7 +70,7 @@ The scan does not modify source files. If `.code-atlas/.gitignore` is absent, it
 - Never paste whole source files or the whole graph into the conversation; read only the nodes needed.
 - Never invent edges, coverage or test results. If the graph does not show a link, say **“not detected”**—not “does not exist.”
 - Static edges, framework labels and `drift` warnings are best-effort heuristics. Confirm in source before calling a warning a violation.
-- “Tests to run” means test files reached by detected dependency paths; it is not coverage or proof that tests pass.
+- “Tests to run” means test files reached by detected dependency paths; it is not coverage or proof that tests pass. If `full_suite_recommended` is true, deleted or unmapped paths can make that list incomplete; review the listed paths and run the full relevant suite before narrowing CI.
 - Risk scores use `reach + churn + untested` (0–100); explain that formula and do not imply it is a probability or test result.
 - Ask before enabling automation such as the optional post-commit hook or GitHub Action. The Bash hook preserves existing hook content and its `--uninstall` removes only its managed block.
 

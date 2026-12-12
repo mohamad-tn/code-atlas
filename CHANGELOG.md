@@ -2,6 +2,20 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-12
+
+### Fixed
+- Corrected `--since` path mapping when scanning a nested monorepo directory; Git's NUL-delimited paths are now scoped to the selected scan root.
+- Preserved prior dependency edges for deleted indexed targets during impact analysis, so surviving dependents remain visible.
+
+### Added
+- Added `unmapped_changes` and `full_suite_recommended` to delta output. Missing manifest/unindexed paths and changes outside a nested scan root are explicit, and PR summaries advise broader validation rather than silently narrowing tests.
+- Added regression coverage for sibling paths with matching local names, manifests, files outside the scan root, deletions, PR warnings and Python/Node parity.
+
+### Documentation
+- Documented community-reported test-impact risks and the conservative fallback in the skill, output schema and both READMEs.
+- Added a sourced community research note distinguishing reported cases from prevalence data.
+
 ## [1.6.0] - 2026-12-12
 
 ### Added

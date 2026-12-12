@@ -29,13 +29,13 @@
 
 ## تنزيل أطلس الكود
 
-النسخة الموثقة هنا هي **v1.6.0**. توفر [صفحة الإصدارات](https://github.com/mohamad-tn/code-atlas/releases) ملفات تنزيل مرتبطة بإصدار محدد. يحتوي **ZIP المهارة** على المهارة وسكربتات التحليل، أما **ZIP المصدر** فيحتوي المستودع كاملًا، بما فيه الاختبارات وحزمة CLI. هذه ملفات مصدر وليست مُثبّتًا أصليًا أو ملفًا تنفيذيًا جاهزًا.
+النسخة الموثقة هنا هي **v1.7.0**. توفر [صفحة الإصدارات](https://github.com/mohamad-tn/code-atlas/releases) ملفات تنزيل مرتبطة بإصدار محدد. يحتوي **ZIP المهارة** على المهارة وسكربتات التحليل، أما **ZIP المصدر** فيحتوي المستودع كاملًا، بما فيه الاختبارات وحزمة CLI. هذه ملفات مصدر وليست مُثبّتًا أصليًا أو ملفًا تنفيذيًا جاهزًا.
 
-- [تنزيل ZIP المهارة للإصدار v1.6.0](https://github.com/mohamad-tn/code-atlas/releases/download/v1.6.0/code-atlas-skill-v1.6.0.zip)
-- [تنزيل ZIP المصدر للإصدار v1.6.0](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.6.0.zip)
+- [تنزيل ZIP المهارة للإصدار v1.7.0](https://github.com/mohamad-tn/code-atlas/releases/download/v1.7.0/code-atlas-skill-v1.7.0.zip)
+- [تنزيل ZIP المصدر للإصدار v1.7.0](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.7.0.zip)
 - [عرض جميع الإصدارات وملفات التحقق](https://github.com/mohamad-tn/code-atlas/releases)
 
-ينشر سير الإصدار ملف `SHA256SUMS` إلى جانب ZIP المهارة. في Linux، بعد تنزيل الملفين إلى المجلد نفسه، تحقّق بالأمر `sha256sum -c SHA256SUMS`. في macOS استخدم `shasum -a 256 -c SHA256SUMS`. في Windows قارن القيمة المتوقعة في `SHA256SUMS` مع ناتج `(Get-FileHash .\code-atlas-skill-v1.6.0.zip -Algorithm SHA256).Hash`؛ لا تهم حالة الأحرف السداسية. نزّل الملفات من إصدار تثق به فقط.
+ينشر سير الإصدار ملف `SHA256SUMS` إلى جانب ZIP المهارة. في Linux، بعد تنزيل الملفين إلى المجلد نفسه، تحقّق بالأمر `sha256sum -c SHA256SUMS`. في macOS استخدم `shasum -a 256 -c SHA256SUMS`. في Windows قارن القيمة المتوقعة في `SHA256SUMS` مع ناتج `(Get-FileHash .\code-atlas-skill-v1.7.0.zip -Algorithm SHA256).Hash`؛ لا تهم حالة الأحرف السداسية. نزّل الملفات من إصدار تثق به فقط.
 
 ## المتطلبات والأنظمة المدعومة
 
@@ -68,7 +68,7 @@
 **Linux / macOS (Bash):**
 
 ```bash
-git clone --depth 1 --branch v1.6.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.7.0 https://github.com/mohamad-tn/code-atlas.git
 mkdir -p "$HOME/.claude/skills"
 cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 ```
@@ -78,7 +78,7 @@ cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 **Windows PowerShell:**
 
 ```powershell
-git clone --depth 1 --branch v1.6.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.7.0 https://github.com/mohamad-tn/code-atlas.git
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse -Force ".\code-atlas\skills\code-atlas" "$HOME\.claude\skills\code-atlas"
 ```
@@ -113,7 +113,7 @@ code-atlas render --root . --lang ar
 المشروع **غير منشور في سجل npm**. ثبّت CLI مباشرة من وسم Git محدد (يتطلب npm وGit والإنترنت وقت التثبيت):
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.6.0
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.7.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang ar
@@ -221,6 +221,12 @@ bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh"
 تسميات Next.js وAngular وReact وخوادم Node وASP.NET وABP تقديرية وتعتمد على الاستيراد أو أنماط النص، وليست تحليلًا دلاليًا للمشروع كله. هذه أداة خرائط ساكنة قائمة على الأنماط، وليست compiler أو language server أو متتبع تشغيل أو أداة قياس تغطية. قد لا تكتشف الاستيراد الديناميكي أو الانعكاس أو حقن الاعتماديات النصي أو الكود المولّد أو إعدادات المسارات المتداخلة أو أنماطًا كثيرة من مساحات العمل والحزم. لا تحلل Java أو Rust أو Ruby أو اللغات غير المدرجة. تعامل مع العلاقات والتنبيهات بوصفها مؤشرات تستحق التحقق من المصدر؛ و«لم يُكتشف» لا تعني أن العلاقة غير موجودة. راجع [`framework-adapters.md`](skills/code-atlas/references/framework-adapters.md).
 
 داخل Git، يعتمد اختيار الملفات على الملفات المتتبعة والملفات غير المتجاهلة ويطبق قواعد Git. خارج مستودع Git (أو عند تعذر سرد Git للملفات)، يستخدم جولة ملفات ولا يطبق قواعد `.gitignore`؛ لكنه يتجاوز مجلدات البناء/الموردين المعروفة والروابط الرمزية والملفات الأكبر من 1 ميغابايت في الحالتين. لا يتوفر `--since` إلا داخل مستودع Git ومع وجود المرجع المطلوب.
+
+## حدود آمنة لاختيار الاختبارات
+
+عند تشغيل `scan --since` مع `--root` داخل monorepo، يحوّل المحلل مسارات Git إلى مسارات نسبية لمجلد المسح قبل مطابقتها مع الرسم. تظهر التغييرات خارج جذر المسح ضمن `outside-scan-root`، وتظهر الملفات غير الموجودة في الرسم داخل نطاقه ضمن `not-indexed`، بما فيها ملفات manifests والأنواع غير المدعومة. وتبقى الملفات المفهرسة المحذوفة أهدافًا لتحليل الأثر في الفرق الحالي؛ إذ يستخدم المحلل علاقاتها السابقة للعثور على الملفات التي ما زالت تعتمد عليها.
+
+إذا كانت قيمة `full_suite_recommended` في `.code-atlas/delta-pending.json` هي `true`، فقد تكون قائمة الاختبارات المكتشفة ناقصة. راجع `unmapped_changes` و`deleted`، ثم شغّل مجموعة الاختبارات المناسبة كاملة قبل تضييق CI. هذا تحذير احترازي، وليس قياسًا للتغطية أو إثباتًا لنجاح مجموعة فرعية. لقراءة الشواهد التي قادت هذا التغيير، راجع [COMMUNITY_RESEARCH.md](COMMUNITY_RESEARCH.md).
 
 ## الخصوصية والأمان
 
