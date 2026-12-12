@@ -9,7 +9,7 @@ All paths are repo-relative POSIX paths. Both scanners (`atlas.py`, `atlas.mjs`)
 ```json
 {
   "schema_version": "3.0.0",
-  "tool": "code-atlas 1.6.0",
+  "tool": "code-atlas 1.7.0",
   "updated_at": "2026-12-07T12:00:00Z",
   "stats": {"files": 91, "edges": 164, "reparsed": 2, "added": 0, "modified": 2, "deleted": 0},
   "files": {
@@ -39,8 +39,8 @@ All paths are repo-relative POSIX paths. Both scanners (`atlas.py`, `atlas.mjs`)
 
 ## `.code-atlas/delta-pending.json`
 
-`{since, changed[], deleted[], files{path: node}, impact{…}, risk[{file, score, level, impacted, churn_90d, tested}]}`.
-`since` is `last-scan` or the git ref passed to `--since`. Risk formula: [`risk-score.md`](risk-score.md).
+`{since, changed[], deleted[], unmapped_changes[{path, reason}], full_suite_recommended, files{path: node}, impact{…}, risk[{file, score, level, impacted, churn_90d, tested}]}`.
+`since` is `last-scan` or the Git ref passed to `--since`. `unmapped_changes` uses `not-indexed` for paths under the scan root that are absent from the graph, and `outside-scan-root` for Git changes outside a nested scan root. Deleted indexed targets are evaluated using their prior graph edges for this delta. `full_suite_recommended` is true when any deleted or unmapped path exists; the test list may then be incomplete, so review the paths and run the full relevant suite before narrowing CI. The flag is a conservative validation recommendation, not a coverage result. Risk formula: [`risk-score.md`](risk-score.md).
 This is the only file the agent needs to read after a scan.
 
 ## `.code-atlas/context-slice.json` (written by `slice <file>`)

@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 SCHEMA = "3.0.0"
 MAX_BYTES = 1_000_000
 IGNORE_DIRS = {".git", ".code-atlas", "node_modules", "bin", "obj", "dist", "build", "out", "target",
@@ -314,14 +314,26 @@ def load_graph(root):
                 return g
         except ValueError:
             pass
-    return {"schema_version": SCHEMA, "tool": "code-atlas " + VERSION, "updated_at": "", "stats": {},
-            "files": {}, "edges": [], "sessions": []}
+    return {"schema_version": SCHEMA, "tool": "code-atlas " + VERSION, "updated_at": "",
+            "stats": {}, "files": {}, "edges": [], "sessions": []}
 
 
 def git_changed(root, since):
-    out = subprocess.run(["git", "-C", str(root), "diff", "--name-only", "--no-renames", since + "...HEAD"],
+    prefix_out = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-prefix"],
+                                capture_output=True, check=True)
+    prefix = prefix_out.stdout.decode("utf-8", "replace").removesuffix("\n").removesuffix("\r").replace("\\", "/").strip("/")
+    out = subprocess.run(["git", "-C", str(root), "diff", "--name-only", "-z", "--no-renames", since + "...HEAD"],
                          capture_output=True, check=True)
-    return sorted({r for r in out.stdout.decode("utf-8", "replace").splitlines() if r})
+    paths = [r for r in out.stdout.decode("utf-8", "replace").split("\0") if r]
+    within, outside = [], []
+    for rel in paths:
+        if prefix and rel.startswith(prefix + "/"):
+            within.append(rel[len(prefix) + 1:])
+        elif prefix:
+            outside.append(rel)
+        else:
+            within.append(rel)
+    return {"within": sorted(set(within)), "outside": sorted(set(outside))}
 
 
 def reverse_index(graph):
@@ -393,6 +405,7 @@ def cmd_scan(root, args):
     d = atlas_dir(root)
     graph = load_graph(root)
     old = graph["files"]
+    old_edges = list(graph.get("edges", []))
     current = list_files(root)
     added, modified, deleted = [], [], sorted(r for r in old if r not in current)
     nodes = {}
@@ -418,12 +431,20 @@ def cmd_scan(root, args):
     if added or modified or deleted:
         graph["sessions"] = (graph.get("sessions", []) + [{"at": graph["updated_at"], "added": added,
                                                             "modified": modified, "deleted": deleted}])[-20:]
-    changed = git_changed(root, args.since) if args.since else added + modified
+    git_changes = git_changed(root, args.since) if args.since else {"within": added + modified, "outside": []}
+    changed = git_changes["within"]
     changed_code = [c for c in changed if c in nodes]
-    imp = impact_of(graph, changed_code, args.depth)
+    deleted_targets = sorted(c for c in changed if c not in nodes and c in old) if args.since else deleted
+    unmapped_changes = ([{"path": c, "reason": "not-indexed"} for c in changed
+                         if c not in nodes and c not in old] +
+                        [{"path": c, "reason": "outside-scan-root"} for c in git_changes["outside"]])
+    impact_edges = graph["edges"] + [e for e in old_edges if e.get("to") in deleted_targets and e.get("from") in nodes]
+    impact_graph = {"files": nodes, "edges": impact_edges}
+    impact_targets = sorted(set(changed_code + deleted_targets))
+    imp = impact_of(impact_graph, impact_targets, args.depth)
     risk = risk_of(graph, changed_code, git_churn(root), args.depth)
-    delta = {"since": args.since or "last-scan", "changed": changed_code,
-             "deleted": deleted if not args.since else [c for c in changed if c not in nodes and c in old],
+    delta = {"since": args.since or "last-scan", "changed": changed_code, "deleted": deleted_targets,
+             "unmapped_changes": unmapped_changes, "full_suite_recommended": bool(unmapped_changes or deleted_targets),
              "files": {f: public_node(nodes[f]) for f in changed_code}, "impact": imp, "risk": risk}
     write_json(d / "graph.json", graph)
     write_json(d / "delta-pending.json", delta)
@@ -432,7 +453,8 @@ def cmd_scan(root, args):
         Path(args.pr_summary).write_text(pr_markdown(graph, delta, _bcfg), "utf-8")
     if not args.quiet:
         s = graph["stats"]
-        print("[code-atlas] files={files} edges={edges} reparsed={reparsed} added={added} modified={modified} deleted={deleted}".format(**s))
+        print("[code-atlas] files={files} edges={edges} reparsed={reparsed} added={added} modified={modified} deleted={deleted} unmapped={unmapped} full_suite_recommended={full_suite_recommended}".format(
+            **s, unmapped=len(unmapped_changes), full_suite_recommended=str(delta["full_suite_recommended"]).lower()))
     return 0
 
 
@@ -471,6 +493,13 @@ def pr_markdown(graph, delta, boundaries=None):
         L += ["**Tests to run:**", ""] + ["- " + md_code(t) for t in imp["tests"][:50]] + [""]
     if imp["untested_targets"]:
         L += ["**Changed files with no test reaching them:**", ""] + ["- " + md_code(t) for t in imp["untested_targets"][:50]] + [""]
+    if delta.get("full_suite_recommended"):
+        L += ["**Broader validation recommended:** This change includes deleted or unindexed paths, so the detected test list may be incomplete. Run the full relevant test suite or review these paths before narrowing CI.", ""]
+        if delta.get("deleted"):
+            L += ["Deleted indexed paths:", ""] + ["- " + md_code(p) for p in delta["deleted"][:50]] + [""]
+        if delta.get("unmapped_changes"):
+            L += ["Paths not represented in this scan:", ""] + ["- %s (%s)" % (md_code(p["path"]), p["reason"])
+                                                                  for p in delta["unmapped_changes"][:50]] + [""]
     if boundaries:
         viol = check_boundaries(graph, boundaries)
         if viol:

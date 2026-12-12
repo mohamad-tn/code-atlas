@@ -1,6 +1,6 @@
 # Repository orientation — Code Atlas
 
-> Code Atlas 1.6.0 · 2026-12-12T13:43:56Z
+> Code Atlas 1.7.0 · 2026-12-12T14:27:09Z
 
 A best-effort structural map of detected relationships. It does not infer business meaning or prove that an undetected relationship is absent.
 
