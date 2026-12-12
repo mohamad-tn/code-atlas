@@ -3,13 +3,21 @@ name: code-atlas
 description: Offline, dependency-free code maps for AI coding agents. Use for repository onboarding even when no files changed, blast-radius analysis, test selection, session or PR summaries, and a living CODE_ATLAS.md plus interactive map. Runs on Python 3.10+ or Node.js 18+. Scans .py, .ts/.tsx/.mts/.cts, .js/.jsx/.mjs/.cjs, .cs, .go and .proto; framework labels are heuristic. English and Arabic.
 license: MIT
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
   repository: https://github.com/mohamad-tn/code-atlas
 ---
 
 # Code Atlas
 
 Build a local, incremental dependency graph in `.code-atlas/`. Use it for change impact, test selection, architecture hints, and first-day repository orientation—even when there are no pending changes or pull request.
+
+## Skill invocation and value
+
+Code Atlas is a reusable local analysis workflow, not a one-off dashboard prompt. It gives the agent a consistent graph, CLI, output schemas and source paths to inspect. The agent reads only the relevant results, explains what they mean for the current task, and verifies uncertain relationships in source.
+
+The host controls how this skill is discovered and invoked. In Claude Code, an installed skill named `code-atlas` can be selected with `/code-atlas` and may be activated automatically when relevant. GitHub Copilot in VS Code has a slash picker and also accepts a natural-language request to use a skill. Other hosts may use a picker, automatic routing or another interface; there is no universal slash command. See the [Agent Skills standard](https://agentskills.io/), [Claude Code skills documentation](https://code.claude.com/docs/en/skills) and [VS Code Agent Skills documentation](https://code.visualstudio.com/docs/agent-customization/agent-skills). Claude Code `/plugin` commands install or manage its plugin, and `/code-review` is a separate built-in skill.
+
+Without an agent, run the CLI directly using the commands below. With an agent, ask it to orient you to a repository, assess a file's impact, suggest test paths or prepare focused context before an edit. The agent should run the scanner and cite the resulting paths rather than invent a fresh map from a prompt.
 
 ## Locate and run the CLI
 
@@ -21,7 +29,7 @@ Build a local, incremental dependency graph in `.code-atlas/`. Use it for change
 
 The Windows launchers choose Node.js 18+ if available, otherwise Python 3.10+ (`py -3` before `python`); they skip unsupported versions. Do not tell the user that an unsupported Node/Python version will work. If PowerShell blocks the script, suggest a one-off process with `-ExecutionPolicy Bypass`; do not change the machine-wide policy.
 
-The CLI can also be installed globally from GitHub with `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.5.0` (requires Node.js 18+, npm, Git and internet access). This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
+The CLI can also be installed globally from GitHub with `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.6.0` (requires Node.js 18+, npm, Git and internet access). This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
 
 ## Language and audience
 
@@ -52,6 +60,8 @@ For onboarding, scan and render the repository even when there are no code chang
 3. **Answer with evidence.** For “what breaks,” run `impact`; report impacted files by distance, detected tests and files with no detected test path. For a session/PR summary, give each changed file's purpose, impact, risks and a concise QA checklist. Before editing a shared file, run `slice` and consider `used_by`, event links and drift hints.
 4. **Render when useful.** Run `render` for a human report or dashboard, especially for repository onboarding. It writes `CODE_ATLAS.md`, root `CODE_ATLAS.html` and `.code-atlas/atlas.html`. The Markdown report links to detected source files and symbols.
 5. **Optional notes.** If the user asks to preserve understanding, add a short note under `graph.json` → `files[path].notes.en` or `.ar`; edit only `notes`. Notes are user-written text and may be sensitive.
+
+The files belong to the target repository, not to a chat prompt. Each `scan` updates the persistent graph and replaces the latest delta file; the graph keeps at most 20 recorded scan change sets, not a full Git history. A scan with no file changes adds no history entry. `render` overwrites the canonical Markdown and HTML report paths; it does not create one dashboard per request. Run it when a report is useful. A later agent request can reuse the graph only when it operates on the same working copy and reads those files; provider conversation memory is separate.
 
 The scan does not modify source files. If `.code-atlas/.gitignore` is absent, it creates the file with `*` to ignore generated data inside that directory; an existing local ignore file is left untouched. It does not edit the repository's root `.gitignore`. `render` also writes root-level `CODE_ATLAS.html` and `CODE_ATLAS.md`; these reports are not automatically ignored and can appear in `git status`. If appropriate, suggest adding `/CODE_ATLAS.html` and `/CODE_ATLAS.md` to the target repository's root `.gitignore` (only if the user does not want to commit them).
 

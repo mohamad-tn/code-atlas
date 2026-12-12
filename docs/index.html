@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://mohamad-tn.github.io/code-atlas/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Code Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/mohamad-tn/code-atlas","softwareVersion":"1.5.0","author":{"@type":"Person","name":"Mohamad Tonbary"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Code Atlas","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/mohamad-tn/code-atlas","softwareVersion":"1.6.0","author":{"@type":"Person","name":"Mohamad Tonbary"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 :root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--text:#e6e8ee;--muted:#9aa3b2;--accent:#c5a059}
 @media (prefers-color-scheme:light){:root{--bg:#f7f5f0;--panel:#fff;--line:#e2ddd2;--text:#1d1f24;--muted:#5b6270;--accent:#8a6a2a}}
@@ -38,10 +38,10 @@ table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1
   <a class="btn" href="https://github.com/mohamad-tn/code-atlas/releases/latest">Downloads and checksums</a>
 </div>
 <h2>Get started</h2>
-<p>Install the skill into a compatible agent with Node.js/npm, or download the skill ZIP from the <a href="https://github.com/mohamad-tn/code-atlas/releases/tag/v1.5.0">v1.5.0 release</a>. The source archive also includes the CLI.</p>
+<p>Install the skill into a compatible agent with Node.js/npm, or download the skill ZIP from the <a href="https://github.com/mohamad-tn/code-atlas/releases/tag/v1.6.0">v1.6.0 release</a>. The source archive also includes the CLI.</p>
 <pre>$ npx skills add mohamad-tn/code-atlas
 
-$ npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.5.0
+$ npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.6.0
 $ code-atlas scan --root .
 $ code-atlas render --root .
 $ code-atlas impact web/lib/format.ts --root .
@@ -49,17 +49,27 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
   [1] web/lib/cart.ts
   [2] web/app/checkout/page.tsx
   [test] web/tests/cart.test.ts</pre>
-<p>Run locally on Linux, macOS or Windows with Python 3.10+ or Node.js 18+. Git is required for Git-aware file selection, <code>--since</code>, and npm installs from the GitHub repository. See the <a href="https://github.com/mohamad-tn/code-atlas/blob/v1.5.0/README.md">complete setup guide</a> for CMD, PowerShell, manual skill installation, updates, and troubleshooting.</p>
+<p>Run locally on Linux, macOS or Windows with Python 3.10+ or Node.js 18+. Git is required for Git-aware file selection, <code>--since</code>, and npm installs from the GitHub repository. See the <a href="https://github.com/mohamad-tn/code-atlas/blob/v1.6.0/README.md">complete setup guide</a> for CMD, PowerShell, manual skill installation, updates, and troubleshooting.</p>
 
 <h2>What you get</h2>
 <div class="grid">
   <div class="card"><h3>Blast radius</h3><p>Reverse dependencies by distance: imports, path aliases, C# type references, event publishers and consumers.</p></div>
   <div class="card"><h3>Tests to run</h3><p>Test files that reach the change, and changed files that no test reaches.</p></div>
   <div class="card"><h3>PR impact comment</h3><p><code>uses: mohamad-tn/code-atlas@v1</code> — blast radius, tests to run, and a documented risk score. Fork-safe.</p></div>
-  <div class="card"><h3>Agent context slices</h3><p>200–600 tokens per file instead of the whole repo. Incremental by SHA-256.</p></div>
+  <div class="card"><h3>Agent context slices</h3><p>Focused per-file context from detected dependencies, dependents, events and warnings. Incremental by SHA-256.</p></div>
   <div class="card"><h3>Drift hints</h3><p>Client code importing server-only modules, components calling HttpClient, AppServices holding a DbContext.</p></div>
   <div class="card"><h3>Offline reports</h3><p>CODE_ATLAS.md with Mermaid and an interactive bilingual dashboard with path/symbol search, relationship filters and RTL support.</p></div>
 </div>
+
+<h2>Why use a reusable atlas?</h2>
+<p>A one-off prompt can produce a dashboard, but it does not provide Code Atlas's reusable local scanner, repository-scoped incremental graph, standard CLI outputs, source-linked findings or CI workflow. Manual users run the CLI and inspect the same graph and reports. With a compatible agent, the installed skill tells it when to scan, which focused files to read and how to explain detected links. The scanner supplies evidence; the agent supplies task-specific reasoning.</p>
+<h2>Choose how to invoke it</h2>
+<table>
+<tr><th>Without an agent</th><td>Run <code>scan</code> then <code>render</code>; use <code>impact</code> and <code>slice</code> for focused questions.</td></tr>
+<tr><th>With an agent</th><td>Install the skill and ask for onboarding, impact analysis, test paths or file context. The host decides how skills are discovered and called.</td></tr>
+<tr><th>Slash command</th><td>There is no universal syntax. Claude Code supports <code>/code-atlas</code>; VS Code Copilot has its own slash picker. See the <a href="https://code.claude.com/docs/en/skills">Claude Code</a> and <a href="https://code.visualstudio.com/docs/agent-customization/agent-skills">VS Code</a> guides.</td></tr>
+<tr><th>Output lifecycle</th><td>Data is scoped to the repository, not a prompt. <code>scan</code> updates its graph and latest delta; <code>render</code> overwrites the canonical reports. The graph keeps up to 20 recorded change sets, skips scans with no file changes, and is not Git history.</td></tr>
+</table>
 
 <h2>Works with</h2>
 <table>
@@ -72,7 +82,7 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
 <p>The graph does not store complete source files or lines, but it retains repository-derived metadata such as paths, symbols, imports and event labels (which may come from source string literals). For C#, it also stores identifier-like words extracted from the whole file for approximate type-reference matching; these may include words from comments or string literals. Optional user-written notes are included too. Review generated data before sharing it. If absent, the scanner creates a local <code>.code-atlas/.gitignore</code> to ignore data inside that folder; an existing file is left unchanged. The scanner does not change the repository's root ignore file, and root-level <code>CODE_ATLAS.md</code> and <code>CODE_ATLAS.html</code> are not ignored automatically. Git ignore rules are respected when scanning inside Git; outside Git, the scanner uses a filesystem walk. Local scanning has no telemetry and executes no project code; the dashboard loads nothing remote.</p>
 
 <h2 class="ar">بالعربية</h2>
-<p class="ar">أطلس الكود مهارة لوكلاء الذكاء الاصطناعي وأداة بلا اعتماديات. تحفظ خريطة اعتماد للمستودع تتحدث تدريجياً، فيعرف الوكيل ما الذي يتأثر بأي تعديل وأي اختبارات يجب تشغيلها، دون قراءة المستودع كله. التقارير واللوحة التفاعلية متوفرة بالعربية والإنجليزية.</p>
+<p class="ar">أطلس الكود مهارة لوكلاء الذكاء الاصطناعي وأداة CLI محلية. تحفظ خريطة اعتماد للمستودع تتحدث تدريجيًا وتستخدمها الأداة والوكيل والتقارير وCI؛ أما طلب لوحة مرة واحدة فلا يوفر هذه السلسلة القابلة لإعادة الاستخدام. يمكن العمل يدويًا بالأوامر أو تثبيت المهارة في وكيل متوافق. تختلف طريقة الاستدعاء بين المضيفين: يدعم Claude Code الأمر <code>/code-atlas</code>، ويوفر VS Code Copilot منتقيًا خاصًا به. تحدّث <code>scan</code> بيانات المستودع، ويعيد <code>render</code> كتابة التقارير الموجودة بدل إنشاء لوحة لكل طلب. يحتفظ الرسم بما يصل إلى 20 مجموعة تغييرات، ولا يضيف المسح بلا تغييرات إلى السجل؛ وهذا ليس سجل Git.</p>
 
 <footer>MIT © Mohamad Tonbary · Related: <a href="https://mohamad-tn.github.io/engineering-rules/">engineering-rules</a></footer>
 </main>

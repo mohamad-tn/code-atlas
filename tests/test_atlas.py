@@ -485,6 +485,11 @@ class ViewerAccessibilityTests(unittest.TestCase):
         self.assertIn('expandGraph:', viewer)
         self.assertIn('collapseGraph:', viewer)
         self.assertIn('ar:{title:', viewer)
+        self.assertIn('function modePicker(group,current,options,onChange)', viewer)
+        self.assertIn('role:"group","aria-label":t("viewMode")', viewer)
+        self.assertIn('"aria-pressed":current===value?"true":"false"', viewer)
+        for key in ('historyScope:', 'riskSnapshotScope:', 'testPathNote:', 'exportScope:'):
+            self.assertIn(key, viewer)
 
 
 class ViewerBehaviorTests(Base):
@@ -496,10 +501,12 @@ class ViewerBehaviorTests(Base):
         helpers = viewer[start:end]
         js = """const assert=require('node:assert/strict');
 """ + helpers + """
-const input={version:1,lang:'ar',role:'qa',mapMode:'files',activeKinds:['import','fake','import'],filesPanelOpen:false,detailsPanelOpen:true,query:'private-query',selected:'private-file'};
+const input={version:1,lang:'ar',role:'qa',mapMode:'files',historyMode:'table',riskMode:'tests',guideMode:'signals',exportMode:'json',activeKinds:['import','fake','import'],filesPanelOpen:false,detailsPanelOpen:true,query:'private-query',selected:'private-file',secret:'private'};
 const storage={getItem:key=>{assert.equal(key,PREF_KEY);return JSON.stringify(input)},setItem:(key,value)=>{assert.equal(key,PREF_KEY);global.saved=value}};
 const read=safeReadPreferences(storage);
-assert.deepEqual(JSON.parse(JSON.stringify(read)),{version:1,lang:'ar',role:'qa',mapMode:'files',activeKinds:['import'],filesPanelOpen:false,detailsPanelOpen:true});
+assert.deepEqual(JSON.parse(JSON.stringify(read)),{version:1,lang:'ar',role:'qa',mapMode:'files',historyMode:'table',riskMode:'tests',guideMode:'signals',exportMode:'json',activeKinds:['import'],filesPanelOpen:false,detailsPanelOpen:true});
+const invalid=normalizePreferences({...input,historyMode:'query',riskMode:'custom',guideMode:'free text',exportMode:'https://example.test'});
+for(const key of ['historyMode','riskMode','guideMode','exportMode','secret'])assert.equal(Object.hasOwn(invalid,key),false);
 assert.equal(decodePreferences('{broken'),null);
 assert.equal(decodePreferences(JSON.stringify({version:2,lang:'ar'})),null);
 assert.equal(safeReadPreferences({getItem(){throw Error('denied')}}),null);
@@ -507,13 +514,67 @@ assert.equal(safeWritePreferences({setItem(){throw Error('quota')}},input),false
 assert.equal(safeWritePreferences(null,input),false);
 assert.equal(safeWritePreferences(storage,input),true);
 const written=JSON.parse(global.saved);
-assert.deepEqual(Object.keys(written).sort(),['activeKinds','detailsPanelOpen','filesPanelOpen','lang','mapMode','role','version']);
+assert.deepEqual(Object.keys(written).sort(),['activeKinds','detailsPanelOpen','exportMode','filesPanelOpen','guideMode','historyMode','lang','mapMode','riskMode','role','version']);
 assert.equal(JSON.stringify(written).includes('private-query'),false);
 assert.equal(JSON.stringify(written).includes('private-file'),false);
+assert.equal(JSON.stringify(written).includes('private'),false);
 """
         script = self.tmp / "viewer-preferences.js"
         script.write_text(js, "utf-8")
         run([NODE, str(script)])
+
+    @unittest.skipUnless(NODE, "node required for embedded viewer behavior tests")
+    def test_history_helpers_count_only_recorded_changes_and_risk_rows(self):
+        viewer = (SKILL / "assets" / "atlas-viewer.html").read_text("utf-8")
+        start = viewer.index("function scanTotals(")
+        end = viewer.index("\nfunction displayTimestamp", start)
+        helpers = viewer[start:end]
+        js = "const assert=require('node:assert/strict');\n" + """
+const files={'src/core.ts':{test:false},'src/unscored.ts':{test:false},'test/core.test.ts':{test:true}};
+const risks={'src/core.ts':{score:7,impacted:2,tested:true},'test/core.test.ts':{score:0,tested:true}};
+""" + helpers + """
+const sessions=[{at:'2026-01-01T00:00:00Z',added:['src/new.ts'],modified:['src/core.ts'],deleted:['src/old.ts']}];
+assert.deepEqual(scanTotals(sessions),{scans:1,added:1,modified:1,deleted:1});
+assert.deepEqual(changeRows(sessions),[
+  {at:'2026-01-01T00:00:00Z',action:'added',file:'src/new.ts'},
+  {at:'2026-01-01T00:00:00Z',action:'modified',file:'src/core.ts'},
+  {at:'2026-01-01T00:00:00Z',action:'deleted',file:'src/old.ts'}
+]);
+assert.deepEqual(riskSnapshotRows().map(([file])=>file),['src/core.ts']);
+"""
+        script = self.tmp / "viewer-history-risk.js"
+        script.write_text(js, "utf-8")
+        run([NODE, str(script)])
+
+    @unittest.skipUnless(NODE, "node required for embedded viewer export tests")
+    def test_export_context_is_bounded_and_briefs_are_bilingual(self):
+        viewer = (SKILL / "assets" / "atlas-viewer.html").read_text("utf-8")
+        start = viewer.index("function contextJson(")
+        end = viewer.index("\nfunction tabExport()", start)
+        helper = viewer[start:end]
+        js = "const assert=require('node:assert/strict');\n" + """
+const symbols=Array.from({length:105},(_,i)=>({name:`Symbol${i}`}));
+const files={'src/core.ts':{lang:'ts',framework:'react',test:false,symbols}};
+const fwd={'src/core.ts':[{to:'dep.ts',kind:'import'}]},rev={'src/core.ts':[{from:'consumer.ts',kind:'ref'}]};
+const riskOf=()=>22,impact=()=>Array.from({length:105},(_,i)=>[`path/${i}.ts`,i+1]);
+""" + helper + """
+const data=contextJson('src/core.ts');
+assert.equal(data.detected_symbol_total,105);
+assert.equal(data.detected_symbols.length,100);
+assert.equal(data.indirect_impact_total,105);
+assert.equal(data.impact.length,100);
+assert.deepEqual(data.truncated,{detected_symbols:5,indirect_impact:5});
+"""
+        script = self.tmp / "viewer-export.js"
+        script.write_text(js, "utf-8")
+        run([NODE, str(script)])
+        for marker in (
+            'briefLanguage:"Language"', 'briefLanguage:"اللغة"',
+            'briefCaveat:"Static analysis is best-effort.',
+            'briefCaveat:"التحليل الساكن استدلالي',
+            't("briefShowing")', 't("testFilesReached")',
+        ):
+            self.assertIn(marker, viewer)
 
     @unittest.skipUnless(NODE, "node required for embedded viewer behavior tests")
     def test_search_and_relation_filters_change_the_visible_graph(self):
@@ -604,14 +665,14 @@ class PackagingAndActionTests(unittest.TestCase):
             run([NPM, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--ignore-scripts", str(package)])
             installed = prefix / "node_modules" / "code-atlas-repository"
             result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
-            self.assertEqual(result.stdout.strip(), "1.5.0")
+            self.assertEqual(result.stdout.strip(), "1.6.0")
             self.assertTrue((prefix / "node_modules/.bin/code-atlas").exists() or
                             (prefix / "node_modules/.bin/code-atlas.cmd").exists())
         finally:
             shutil.rmtree(prefix, ignore_errors=True)
 
     def test_version_metadata_is_synchronized(self):
-        version = "1.5.0"
+        version = "1.6.0"
         self.assertIn(f'VERSION = "{version}"', (SKILL / "scripts/atlas.py").read_text("utf-8"))
         self.assertIn(f"const VERSION = '{version}'", (SKILL / "scripts/atlas.mjs").read_text("utf-8"))
         self.assertEqual(json.loads((HERE.parent / "package.json").read_text("utf-8"))["version"], version)
@@ -626,7 +687,7 @@ class WindowsLauncherTests(unittest.TestCase):
     def test_cmd_launcher(self):
         launcher = SKILL / "scripts" / "atlas.cmd"
         result = run([shutil.which("cmd") or "cmd.exe", "/c", "call", str(launcher), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.5.0")
+        self.assertEqual(result.stdout.strip(), "1.6.0")
 
     def test_cmd_falls_back_from_old_node(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -636,7 +697,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shutil.which("cmd") or "cmd.exe", "/c", "call",
                           str(SKILL / "scripts" / "atlas.cmd"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.5.0")
+            self.assertEqual(result.stdout.strip(), "1.6.0")
 
     def test_powershell_launcher(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -644,7 +705,7 @@ class WindowsLauncherTests(unittest.TestCase):
             self.skipTest("PowerShell is unavailable")
         result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                       str(SKILL / "scripts" / "atlas.ps1"), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.5.0")
+        self.assertEqual(result.stdout.strip(), "1.6.0")
 
     def test_powershell_falls_back_from_old_node(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -657,7 +718,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                           str(SKILL / "scripts" / "atlas.ps1"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.5.0")
+            self.assertEqual(result.stdout.strip(), "1.6.0")
 
 if __name__ == "__main__":
     unittest.main()

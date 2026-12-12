@@ -9,7 +9,7 @@ All paths are repo-relative POSIX paths. Both scanners (`atlas.py`, `atlas.mjs`)
 ```json
 {
   "schema_version": "3.0.0",
-  "tool": "code-atlas 1.5.0",
+  "tool": "code-atlas 1.6.0",
   "updated_at": "2026-12-07T12:00:00Z",
   "stats": {"files": 91, "edges": 164, "reparsed": 2, "added": 0, "modified": 2, "deleted": 0},
   "files": {
