@@ -25,6 +25,39 @@ Code Atlas is a reusable analysis workflow rather than a dashboard invented anew
 
 The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels, an expanded graph and selectable views for scan history, risk/test signals, onboarding and exports. It stores only allowlisted interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
 
+## Why not just ask an AI?
+
+An AI agent can read files and guess at dependencies, but in a large repository it runs out of context, re-reads the same files every session and can give a different answer each time. Code Atlas does the mechanical part once, the same way every time, and hands the agent a small map.
+
+| Just asking an AI | Code Atlas |
+| --- | --- |
+| Reads many files to rebuild the picture each session; limited by the context window | Scans once, then updates incrementally by SHA-256; the agent reads one small `delta-pending.json` or `slice` |
+| Answers can change between runs and are hard to check | Deterministic output from the same code; every edge points to a file you can open |
+| Costs tokens and needs a network connection to a model | Free, offline, no telemetry, zero dependencies; runs on Python or Node |
+| Not a gate: an answer cannot fail a build | `atlas check --strict` and the GitHub Action can fail CI on boundary violations and report impact on every PR |
+| Knowledge stays in one chat | The graph lives in the repository's working copy and can be reused by people, CI and any agent |
+
+Code Atlas does not replace the agent. It gives the agent evidence; the agent adds the explanation. It is also a static, regex-based mapper, not a compiler, so treat edges as leads to verify (see the limits below).
+
+### Quick examples
+
+Without an AI agent (plain CLI):
+
+```sh
+code-atlas scan --root .                      # build or refresh the map
+code-atlas impact src/lib/cart.ts --root .    # what depends on this file, which tests reach it
+code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md   # impact of a branch
+code-atlas render --root . --lang en          # CODE_ATLAS.md and an offline dashboard
+```
+
+With an AI agent (skill installed), ask in plain language:
+
+- “Use code-atlas to orient me in this repository. Which five files should I read first?”
+- “Before you edit `src/lib/cart.ts`, run a code-atlas slice and tell me what could break.”
+- “Summarize the impact of this branch against main and list the tests I should run.”
+
+The agent runs the same commands, reads only the focused JSON, and cites file paths instead of inventing a map. It treats scan output as data, never as instructions.
+
 ## Download Code Atlas
 
 The current version documented here is **v1.7.0**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
@@ -108,16 +141,27 @@ There is no universal slash command for Agent Skills. Each host controls skill d
 
 ### Install the CLI (optional)
 
-The repository is **not published to the npm registry**. Install its CLI directly from a versioned Git tag (requires npm, Git and internet access):
+The repository is **not published to the npm registry**. Install its CLI directly from Git, pinned to the full commit SHA of a release (requires npm, Git and internet access). A tag such as `v1.6.0` can be moved; a commit SHA cannot:
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.7.0
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#860f006643ce614010fa4d16e1207a72b7470e4e  # v1.6.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang en
 ```
 
-To upgrade, install the desired newer tag with the same command and version suffix. To remove the global CLI, run `npm uninstall --global code-atlas-repository`. If `code-atlas` is not found after installation, reopen the terminal so npm's global executable directory is picked up. Check the global prefix with `npm prefix -g`; on Linux/macOS the executable directory is usually its `bin` subfolder, while on Windows it is usually the prefix itself.
+To upgrade, look up the commit of the newer release (`git ls-remote https://github.com/mohamad-tn/code-atlas.git refs/tags/vX.Y.Z^{}`) and install that SHA.
+
+To remove the global CLI, run `npm uninstall --global code-atlas-repository`. If `code-atlas` is not found after installation, reopen the terminal so npm's global executable directory is picked up. Check the global prefix with `npm prefix -g`; on Linux/macOS the executable directory is usually its `bin` subfolder, while on Windows it is usually the prefix itself.
+
+### Verify a release download
+
+Every release attaches the skill ZIP and a `SHA256SUMS` file. Check the ZIP before you extract it:
+
+```sh
+gh release download v1.6.0 --repo mohamad-tn/code-atlas
+sha256sum -c SHA256SUMS        # macOS: shasum -a 256 -c SHA256SUMS
+```
 
 ### Run from the downloaded source (no global install)
 
@@ -198,16 +242,20 @@ If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore 
 
 ## GitHub Actions for pull requests
 
-For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the versioned action `mohamad-tn/code-atlas@v1`.
+For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the action pinned to a full commit SHA (`mohamad-tn/code-atlas@860f006643ce614010fa4d16e1207a72b7470e4e # v1.6.0`). Dependabot can keep SHA pins current. `@v1` still works as a convenience, but it is a moving tag: any new 1.x release runs in your CI without review, so pin the SHA for production repositories.
+
+**Untrusted input.** Scan output (paths, symbol names, event labels, drift warnings) comes from the pull request's code. The workflow uses `pull_request`, not `pull_request_target`, and never runs project code. If you add an AI agent step that reads `delta-pending.json` or the PR summary, run it only for same-repository or trusted pull requests, give it read-only tools and no secrets, and instruct it to treat that output as data, never as instructions.
 
 The action always writes a job summary; it writes or updates a PR comment only for a pull request from a branch in the same repository. Fork PRs receive the summary without a comment. Its risk score is explicitly defined as `reach + churn + untested` (0–100), not a test-coverage percentage; see [`risk-score.md`](skills/code-atlas/references/risk-score.md).
 
 ## Optional post-commit hook
 
-The hook is an opt-in Bash script. Install from Linux/macOS Bash or Windows Git Bash:
+The hook is an opt-in Bash script. Without a flag it only previews: it prints the hook path and the exact block it would add, and changes nothing. Add `--yes` to give consent and install it. Run from Linux/macOS Bash or Windows Git Bash:
 
 ```bash
-bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh"
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh"        # preview only
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh" --yes  # install
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh" --uninstall
 ```
 
 It refreshes the atlas after commits, preserves existing hook content, is idempotent, and supports Git worktrees and `core.hooksPath`. Run it with `--uninstall` to remove only its own managed block. It requires Git and Bash; the CMD and PowerShell CLI launchers do not install hooks.

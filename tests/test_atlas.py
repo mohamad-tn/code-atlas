@@ -331,7 +331,7 @@ class HookTests(Base):
         hook = self.repo / ".git/hooks/post-commit"
         hook.write_text("#!/bin/sh\necho mine\n", "utf-8")
         for _ in range(2):
-            run(["bash", str(SKILL / "scripts/install_hooks.sh")], cwd=self.repo)
+            run(["bash", str(SKILL / "scripts/install_hooks.sh"), "--yes"], cwd=self.repo)
         text = hook.read_text("utf-8")
         self.assertIn("echo mine", text)
         self.assertEqual(text.count("# >>> code-atlas >>>"), 1)
@@ -341,7 +341,14 @@ class HookTests(Base):
     def test_hook_works_in_worktree(self):
         wt = self.tmp / "wt"
         git(self.repo, "worktree", "add", "-q", str(wt))
-        run(["bash", str(SKILL / "scripts/install_hooks.sh")], cwd=wt)
+        run(["bash", str(SKILL / "scripts/install_hooks.sh"), "--yes"], cwd=wt)
+
+    def test_hook_requires_consent(self):
+        hook = self.repo / ".git/hooks/post-commit"
+        before = hook.read_text("utf-8") if hook.exists() else None
+        run(["bash", str(SKILL / "scripts/install_hooks.sh")], cwd=self.repo)
+        after = hook.read_text("utf-8") if hook.exists() else None
+        self.assertEqual(before, after)
 
 
 class SkillMetadataTests(unittest.TestCase):
