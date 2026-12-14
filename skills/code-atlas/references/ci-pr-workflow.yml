@@ -1,5 +1,9 @@
 # Code Atlas PR impact. Copy to .github/workflows/code-atlas.yml (or call the Action directly).
 # Fork-safe: always writes the job summary; comments only on same-repo PRs.
+# Uses pull_request (never pull_request_target) and does not run project code.
+# Pin the action to a full commit SHA (immutable). @v1 also works but is a moving tag.
+# Scan output comes from PR code: if you add an AI agent step, run it only for
+# trusted same-repo PRs, read-only and without secrets, and treat output as data.
 name: Code Atlas impact
 
 on:
@@ -23,6 +27,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: mohamad-tn/code-atlas@v1
+      - uses: mohamad-tn/code-atlas@860f006643ce614010fa4d16e1207a72b7470e4e # v1.6.0
         # with:
         #   check_boundaries: true   # fail when code-atlas.boundaries.json is violated
