@@ -1,6 +1,6 @@
 # Roadmap and handoff
 
-Status as of 14 Dec 2026. Latest release: **v1.6.0** (tag `860f006`, CI and Release green). Moving tag `v1` points to the same commit.
+Status as of 14 Dec 2026. Latest release: **v1.7.0** (tag `053b642`, CI and Release green). Moving tag `v1` points to the same commit.
 
 ## Open pull requests (review and merge order)
 

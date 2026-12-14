@@ -14,7 +14,7 @@ inputs:
     required: false
     default: ""
   github_token:
-    description: Token for commenting. Defaults to the workflow token. Needs pull-requests: write on same-repo PRs.
+    description: "Token for commenting. Defaults to the workflow token. Needs pull-requests: write on same-repo PRs."
     required: false
     default: ${{ github.token }}
   check_boundaries:

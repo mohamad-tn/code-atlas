@@ -4,7 +4,7 @@ labels: [enhancement]
 body:
   - type: textarea
     id: problem
-    attributes: {label: Problem, description: What question can't Code Atlas answer today?}
+    attributes: {label: Problem, description: "What question can't Code Atlas answer today?"}
     validations: {required: true}
   - type: textarea
     id: proposal
