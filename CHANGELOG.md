@@ -2,6 +2,17 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Add `atlas brief` for deterministic Markdown/JSON repository summaries with module, entry-point, risk, boundary and test guidance, plus a bounded `--max-chars` option.
+
+### Security
+- Sanitize and cap repository-derived brief strings, including unpaired Unicode surrogates; suggested test commands are review-only and are never executed.
+
+### Fixed
+- Detect current `bun.lock` projects when suggesting tests and reject unsupported `brief` options consistently in Python and Node.
+
 ## [1.7.0] - 2026-12-14
 
 ### Fixed

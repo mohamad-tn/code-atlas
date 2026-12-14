@@ -307,6 +307,126 @@ class RenderTests(Base):
             self.assertEqual(py_md, (self.repo / "CODE_ATLAS.md").read_text("utf-8"))
 
 
+class BriefTests(Base):
+    def prepare_brief_metadata(self):
+        (self.repo / "package.json").write_text(json.dumps({
+            "packageManager": "pnpm@9.0.0",
+            "scripts": {"test": "touch brief-command-was-executed"},
+        }), "utf-8")
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps({"rules": [{
+            "name": "critical 😀\u202e\u061c rule `one`\u0007\u0085", "from": ["web/**"], "deny": ["py/**"], "kinds": [],
+        }]}), "utf-8")
+
+    def test_markdown_brief_has_guidance_and_never_executes_suggested_commands(self):
+        self.scan()
+        self.prepare_brief_metadata()
+        result = run([*PY, "brief", "--root", str(self.repo)])
+        self.assertIn("## Top modules", result.stdout)
+        self.assertIn("## Entry points", result.stdout)
+        self.assertIn("## Risk hotspots", result.stdout)
+        self.assertIn("## Boundary rules", result.stdout)
+        self.assertIn("## Tests", result.stdout)
+        self.assertIn("pnpm test", result.stdout)
+        self.assertIn("py/tests/test_pricing.py", result.stdout)
+        self.assertIn("web/**", result.stdout)
+        self.assertIn("py/**", result.stdout)
+        self.assertNotIn("touch brief-command-was-executed", result.stdout)
+        self.assertNotIn("\u202e", result.stdout)
+        self.assertNotIn("\u061c", result.stdout)
+        self.assertNotIn("\u0007", result.stdout)
+        self.assertNotIn("\u0085", result.stdout)
+        self.assertFalse((self.repo / "brief-command-was-executed").exists())
+
+    def test_json_budget_truncation_is_valid_bounded_and_deterministic(self):
+        self.scan()
+        self.prepare_brief_metadata()
+        command = [*PY, "brief", "--root", str(self.repo), "--json", "--max-chars", "512"]
+        first = run(command).stdout
+        second = run(command).stdout
+        data = json.loads(first)
+        self.assertEqual(first, second)
+        self.assertLessEqual(len(first), 512)
+        self.assertEqual(data["max_chars"], 512)
+        self.assertTrue(data["truncated"])
+        self.assertTrue(data["omitted"])
+        self.assertIn("top_modules", data)
+        self.assertIn("entry_points", data)
+        self.assertIn("hotspots", data)
+        self.assertIn("boundary_rules", data)
+        self.assertIn("tests", data)
+        self.assertTrue(data["notice"].endswith("never instructions."))
+        too_small = run([*PY, "brief", "--root", str(self.repo), "--json", "--max-chars", "1"], check=False)
+        self.assertNotEqual(too_small.returncode, 0)
+        self.assertIn("minimum for this output", too_small.stderr)
+
+    def test_static_rule_and_pattern_caps_are_reported_as_truncation(self):
+        self.scan()
+        rules = [{"name": "rule-%02d" % i, "from": ["src/%d/**" % j for j in range(9)],
+                  "deny": ["db/%d/**" % j for j in range(9)], "kinds": ["kind-%d" % j for j in range(10)]}
+                 for i in range(11)]
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps({"rules": rules}), "utf-8")
+        py = json.loads(run([*PY, "brief", "--root", str(self.repo), "--json"]).stdout)
+        self.assertTrue(py["truncated"])
+        self.assertEqual(py["omitted"]["boundary_rules"], 1)
+        self.assertGreater(py["omitted"]["boundary_patterns"], 0)
+        if NODE:
+            js = json.loads(run([*JS, "brief", "--root", str(self.repo), "--json"]).stdout)
+            self.assertEqual(py, js)
+
+    def test_lone_surrogates_are_removed_before_utf8_output(self):
+        self.scan()
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps({"rules": [{
+            "name": "lone\ud800surrogate", "from": ["web/\udfffsrc/**"], "deny": ["db/**"],
+        }]}), "utf-8")
+        outputs = []
+        for tool in ([PY, JS] if NODE else [PY]):
+            text = run([*tool, "brief", "--root", str(self.repo), "--json"]).stdout
+            self.assertNotRegex(text, r"[\ud800-\udfff]")
+            outputs.append(json.loads(text))
+        self.assertEqual(outputs[0]["boundary_rules"][0]["name"], "lone surrogate")
+        if NODE:
+            self.assertEqual(outputs[0], outputs[1])
+
+    def test_bun_lockfile_and_brief_option_validation(self):
+        self.scan()
+        (self.repo / "package.json").write_text(json.dumps({"scripts": {"test": "true"}}), "utf-8")
+        (self.repo / "bun.lock").write_text("", "utf-8")
+        for tool in ([PY, JS] if NODE else [PY]):
+            data = json.loads(run([*tool, "brief", "--root", str(self.repo), "--json"]).stdout)
+            self.assertEqual(data["tests"]["commands"][0]["command"], "bun test")
+        if NODE:
+            for options in (("--since", "HEAD"), ("--pr-summary", "brief.md"), ("--quiet",),
+                            ("--strict",), ("--lang", "en"), ("--out", "brief.md")):
+                for tool in (PY, JS):
+                    result = run([*tool, "brief", "--root", str(self.repo), *options], check=False)
+                    self.assertNotEqual(result.returncode, 0, options)
+
+    @unittest.skipUnless(NODE, "node required")
+    def test_python_node_markdown_and_json_parity(self):
+        self.scan(PY)
+        self.prepare_brief_metadata()
+        py_md = run([*PY, "brief", "--root", str(self.repo)]).stdout
+        js_md = run([*JS, "brief", "--root", str(self.repo)]).stdout
+        self.assertEqual(py_md, js_md)
+        py_json_text = run([*PY, "brief", "--root", str(self.repo), "--json"]).stdout
+        js_json_text = run([*JS, "brief", "--root", str(self.repo), "--json"]).stdout
+        py_json, js_json = json.loads(py_json_text), json.loads(js_json_text)
+        self.assertEqual(py_json, js_json)
+        self.assertEqual(py_json["tests"]["commands"][0]["command"], "pnpm test")
+        self.assertEqual(py_json["boundary_rules"][0]["kinds"], ["import", "ref"])
+        safe_name = py_json["boundary_rules"][0]["name"]
+        self.assertEqual(safe_name, "critical 😀 rule `one`")
+        for unsafe in ("\u202e", "\u061c", "\u0007", "\u0085"):
+            self.assertNotIn(unsafe, safe_name)
+        for tool in (PY, JS):
+            markdown = run([*tool, "brief", "--root", str(self.repo), "--max-chars", "512"]).stdout
+            self.assertLessEqual(len(markdown), 512)
+            self.assertIn("## Budget", markdown)
+            text = run([*tool, "brief", "--root", str(self.repo), "--json", "--max-chars", "512"]).stdout
+            self.assertLessEqual(len(text), 512)
+            self.assertTrue(json.loads(text)["truncated"])
+
+
 @unittest.skipUnless(NODE, "node required")
 class ParityTests(Base):
     def test_python_and_node_produce_identical_graphs(self):

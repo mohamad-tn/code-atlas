@@ -200,6 +200,8 @@ code-atlas scan --root .                                  # بناء/تحديث 
 code-atlas render --root . --lang ar                      # التقارير واللوحة (استخدم en للإنجليزية)
 code-atlas impact src/lib/cart.ts --root .                # الملفات المتأثرة والاختبارات المكتشفة
 code-atlas slice src/lib/cart.ts --root .                 # سياق موجز لملف
+code-atlas brief --root .                                 # ملخص موجز للمستودع موجّه للوكلاء
+code-atlas brief --root . --json --max-chars 6000         # ملخص منظّم ضمن حد للحجم
 code-atlas check --root .                                 # فحص حدود المعمارية المعرّفة
 code-atlas scan --root . --since origin/main              # تحليل تغييرات Git منذ مرجع
 code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
@@ -227,6 +229,7 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 ## أوامر التحليل الأخرى
 
 - **الأثر:** `code-atlas impact path/to/file.ts --root .` يعرض الملفات التي تعتمد على الملف المستهدف بحسب المسافة، وملفات الاختبار التي يصلها مسار اعتماد. يحد `--depth N` نطاق البحث، ويُخرج `--json` بيانات قابلة للمعالجة.
+- **ملخص الوكيل:** يطبع `code-atlas brief --root .` ملخصًا تعريفيًا حتميًا بصيغة Markdown؛ أضف `--json` للبيانات المنظّمة و`--max-chars N` لتحديد الميزانية (الافتراضي 6,000 والحد الأقصى 1,000,000). تُحسب الميزانية بنقاط Unicode وتشمل محرف السطر الأخير؛ وقد تُرفض الحدود الصغيرة جدًا إن لم تتسع لبنية الملخص المطلوبة. يستخدم الأمر الخريطة المحفوظة وبيانات الاختبارات المعروفة من ملفات الجذر، ولا يعيد المسح أو يكتب ملفات أو يتصل بالشبكة أو يشغّل أوامر الاختبار المقترحة. أوامر الاختبار ونقاط الدخول وقواعد الحدود ودرجات المخاطر استدلالية؛ راجع أي أمر مقترح قبل تشغيله. تستخدم المخاطر الصيغة القائمة `reach + churn + untested` وسجل Git المحلي لآخر 90 يومًا.
 - **سياق الوكيل:** `code-atlas slice path/to/file.ts --root .` يعرض سياقًا مركزًا قبل تعديل الملف.
 - **حدود المعمارية:** أضف `code-atlas.boundaries.json` إلى جذر المستودع ثم نفّذ `code-atlas check --root .`. راجع [`boundaries.md`](skills/code-atlas/references/boundaries.md). ويمكن للإجراء فرض هذه القواعد عبر `check_boundaries: true`.
 - **التغييرات:** يقارن `scan --since origin/main` نطاقًا في Git، ويكتب الخيار `--pr-summary PATH` تقرير أثر Markdown إضافيًا.
