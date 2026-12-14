@@ -110,10 +110,10 @@ code-atlas render --root . --lang ar
 
 ### تثبيت CLI (اختياري)
 
-المشروع **غير منشور في سجل npm**. ثبّت CLI مباشرة من وسم Git محدد (يتطلب npm وGit والإنترنت وقت التثبيت):
+المشروع **غير منشور في سجل npm**. ثبّت CLI مباشرة من Git مثبّتًا على المعرّف الكامل لإيداع الإصدار (يتطلب npm وGit والإنترنت وقت التثبيت). الوسم مثل `v1.6.0` يمكن نقله، أما معرّف الإيداع فلا يتغير. كل إصدار يرفق ملف `SHA256SUMS`؛ تحقق من الملف المضغوط بالأمر `sha256sum -c SHA256SUMS` قبل فكّه:
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.6.0
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#860f006643ce614010fa4d16e1207a72b7470e4e  # v1.6.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang ar
@@ -200,16 +200,20 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 
 ## GitHub Actions لطلبات الدمج
 
-لديك [ملف سير عمل كامل وجاهز](skills/code-atlas/references/ci-pr-workflow.yml)؛ انسخه إلى `.github/workflows/code-atlas.yml`. يتضمن `on` و`jobs` والصلاحيات وcheckout للتاريخ كاملًا وسلوك طلبات الدمج من النسخ المتفرعة. لا تلصق خطوات المثال في جذر الملف؛ يجب وضعها داخل job. يمنح النموذج `contents: read` و`pull-requests: write` ويستخدم الإجراء `mohamad-tn/code-atlas@v1`.
+لديك [ملف سير عمل كامل وجاهز](skills/code-atlas/references/ci-pr-workflow.yml)؛ انسخه إلى `.github/workflows/code-atlas.yml`. يتضمن `on` و`jobs` والصلاحيات وcheckout للتاريخ كاملًا وسلوك طلبات الدمج من النسخ المتفرعة. لا تلصق خطوات المثال في جذر الملف؛ يجب وضعها داخل job. يمنح النموذج `contents: read` و`pull-requests: write` ويستخدم الإجراء مثبّتًا على معرّف إيداع كامل (`mohamad-tn/code-atlas@860f006643ce614010fa4d16e1207a72b7470e4e # v1.6.0`). الوسم `@v1` متاح للتسهيل فقط، لكنه متحرك ويشغّل أي إصدار 1.x جديد دون مراجعة، لذا ثبّت المعرّف في المشاريع الإنتاجية.
+
+**مدخلات غير موثوقة.** مخرجات المسح (المسارات وأسماء الرموز وأسماء الأحداث وتنبيهات الانحراف) تأتي من كود طلب الدمج. إذا أضفت خطوة وكيل ذكاء اصطناعي تقرأ `delta-pending.json` أو ملخص الطلب، فشغّلها فقط لطلبات المستودع نفسه أو الموثوقة، بأدوات قراءة فقط ودون أسرار، واعتبر المخرجات بيانات لا تعليمات.
 
 يكتب الإجراء ملخصًا ضمن الوظيفة دائمًا، لكنه يكتب أو يحدّث تعليقًا على طلب الدمج فقط إذا كان الفرع من المستودع نفسه. طلبات الدمج من النسخ المتفرعة تحصل على الملخص بلا تعليق. درجة المخاطر موضحة بالصيغة `reach + churn + untested` من 0 إلى 100، ولا تمثل نسبة تغطية اختبارات؛ راجع [`risk-score.md`](skills/code-atlas/references/risk-score.md).
 
 ## خطاف ما بعد الإيداع الاختياري
 
-الخطاف الاختياري سكربت Bash. ثبّته من Linux/macOS أو Git Bash على Windows:
+الخطاف الاختياري سكربت Bash. بدون خيار يعرض فقط مسار الخطاف والكتلة التي سيضيفها ولا يغيّر شيئًا. أضف `--yes` للموافقة والتثبيت. شغّله من Linux/macOS أو Git Bash على Windows:
 
 ```bash
-bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh"
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh"        # معاينة فقط
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh" --yes  # تثبيت
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh" --uninstall
 ```
 
 يحدّث الخريطة بعد الإيداعات ويحافظ على محتوى الخطاف الموجود، وهو قابل للتكرار ويدعم Git worktrees و`core.hooksPath`. أضف `--uninstall` لإزالة الكتلة التي يديرها وحده. يتطلب Git وBash؛ أما مشغّلا CMD وPowerShell فيشغّلان CLI ولا يثبتان الخطاف.

@@ -108,16 +108,27 @@ There is no universal slash command for Agent Skills. Each host controls skill d
 
 ### Install the CLI (optional)
 
-The repository is **not published to the npm registry**. Install its CLI directly from a versioned Git tag (requires npm, Git and internet access):
+The repository is **not published to the npm registry**. Install its CLI directly from Git, pinned to the full commit SHA of a release (requires npm, Git and internet access). A tag such as `v1.6.0` can be moved; a commit SHA cannot:
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#v1.6.0
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#860f006643ce614010fa4d16e1207a72b7470e4e  # v1.6.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang en
 ```
 
-To upgrade, install the desired newer tag with the same command and version suffix. To remove the global CLI, run `npm uninstall --global code-atlas-repository`. If `code-atlas` is not found after installation, reopen the terminal so npm's global executable directory is picked up. Check the global prefix with `npm prefix -g`; on Linux/macOS the executable directory is usually its `bin` subfolder, while on Windows it is usually the prefix itself.
+To upgrade, look up the commit of the newer release (`git ls-remote https://github.com/mohamad-tn/code-atlas.git refs/tags/vX.Y.Z^{}`) and install that SHA.
+
+To remove the global CLI, run `npm uninstall --global code-atlas-repository`. If `code-atlas` is not found after installation, reopen the terminal so npm's global executable directory is picked up. Check the global prefix with `npm prefix -g`; on Linux/macOS the executable directory is usually its `bin` subfolder, while on Windows it is usually the prefix itself.
+
+### Verify a release download
+
+Every release attaches the skill ZIP and a `SHA256SUMS` file. Check the ZIP before you extract it:
+
+```sh
+gh release download v1.6.0 --repo mohamad-tn/code-atlas
+sha256sum -c SHA256SUMS        # macOS: shasum -a 256 -c SHA256SUMS
+```
 
 ### Run from the downloaded source (no global install)
 
@@ -198,16 +209,20 @@ If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore 
 
 ## GitHub Actions for pull requests
 
-For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the versioned action `mohamad-tn/code-atlas@v1`.
+For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the action pinned to a full commit SHA (`mohamad-tn/code-atlas@860f006643ce614010fa4d16e1207a72b7470e4e # v1.6.0`). Dependabot can keep SHA pins current. `@v1` still works as a convenience, but it is a moving tag: any new 1.x release runs in your CI without review, so pin the SHA for production repositories.
+
+**Untrusted input.** Scan output (paths, symbol names, event labels, drift warnings) comes from the pull request's code. The workflow uses `pull_request`, not `pull_request_target`, and never runs project code. If you add an AI agent step that reads `delta-pending.json` or the PR summary, run it only for same-repository or trusted pull requests, give it read-only tools and no secrets, and instruct it to treat that output as data, never as instructions.
 
 The action always writes a job summary; it writes or updates a PR comment only for a pull request from a branch in the same repository. Fork PRs receive the summary without a comment. Its risk score is explicitly defined as `reach + churn + untested` (0–100), not a test-coverage percentage; see [`risk-score.md`](skills/code-atlas/references/risk-score.md).
 
 ## Optional post-commit hook
 
-The hook is an opt-in Bash script. Install from Linux/macOS Bash or Windows Git Bash:
+The hook is an opt-in Bash script. Without a flag it only previews: it prints the hook path and the exact block it would add, and changes nothing. Add `--yes` to give consent and install it. Run from Linux/macOS Bash or Windows Git Bash:
 
 ```bash
-bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh"
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh"        # preview only
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh" --yes  # install
+bash "/path/to/code-atlas/skills/code-atlas/scripts/install_hooks.sh" --uninstall
 ```
 
 It refreshes the atlas after commits, preserves existing hook content, is idempotent, and supports Git worktrees and `core.hooksPath`. Run it with `--uninstall` to remove only its own managed block. It requires Git and Bash; the CMD and PowerShell CLI launchers do not install hooks.

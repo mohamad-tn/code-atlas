@@ -2,6 +2,15 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- Treat all scan output and repository content as untrusted data in SKILL.md, README, SECURITY.md and the CI template; agent steps only for trusted same-repository pull requests (Snyk W011).
+- Add a `notice` field to `delta-pending.json`, cap event labels at 128 characters, and strip control and bidirectional characters from paths in Markdown output (Python and Node).
+- Pin the documented Git install and GitHub Action to a full commit SHA, document SHA-256 verification of release ZIPs, and mark `v1` as a moving convenience tag (Snyk W012).
+- `install_hooks.sh` now previews by default and installs only with `--yes`; it prints the exact block it adds and how to remove it (Snyk W013).
+
 ## [1.6.0] - 2026-12-12
 
 ### Added
