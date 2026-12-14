@@ -330,11 +330,11 @@ function prMarkdown(graph, delta, boundaries = null) {
   if (boundaries) {
     const viol = checkBoundaries(graph, boundaries);
     if (viol.length) {
-      L.push(`**Boundary violations: ${viol.length}**`, '', ...viol.slice(0, 30).map(v => `- [${v.rule}] ${mdCode(v.from)} → ${mdCode(v.to)} (${v.kind})`), '');
+      L.push(`**Boundary violations: ${viol.length}**`, '', ...viol.slice(0, 30).map(v => `- [${mdCode(v.rule)}] ${mdCode(v.from)} → ${mdCode(v.to)} (${v.kind})`), '');
     }
   }
   const drift = delta.changed.flatMap(f => (graph.files[f].drift || []).map(w => [f, w]));
-  if (drift.length) L.push('**Architecture drift:**', '', ...drift.map(([f, w]) => `- ${mdCode(f)}: ${w}`), '');
+  if (drift.length) L.push('**Architecture drift:**', '', ...drift.map(([f, w]) => `- ${mdCode(f)}: ${mdCode(w)}`), '');
   L.push(`<sub>Static analysis by code-atlas ${VERSION}; edges are best-effort (imports, C# type references, events). Risk = reach + churn + untested, see [risk-score.md](https://github.com/mohamad-tn/code-atlas/blob/main/skills/code-atlas/references/risk-score.md).</sub>`);
   return L.join('\n') + '\n';
 }

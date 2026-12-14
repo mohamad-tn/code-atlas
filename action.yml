@@ -27,11 +27,15 @@ runs:
     - name: Resolve skill path
       id: skill
       shell: bash
+      env:
+        ATLAS_DIR: ${{ inputs.atlas_dir }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        if [ -n "${{ inputs.atlas_dir }}" ]; then
-          echo "dir=${{ inputs.atlas_dir }}" >> "$GITHUB_OUTPUT"
+        # Inputs reach the script only through env vars, never via expression interpolation.
+        if [ -n "$ATLAS_DIR" ]; then
+          printf 'dir=%s\n' "$ATLAS_DIR" >> "$GITHUB_OUTPUT"
         else
-          echo "dir=${{ github.action_path }}/skills/code-atlas" >> "$GITHUB_OUTPUT"
+          printf 'dir=%s\n' "$ACTION_PATH/skills/code-atlas" >> "$GITHUB_OUTPUT"
         fi
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
@@ -42,13 +46,14 @@ runs:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         DEPTH: ${{ inputs.depth }}
         CHECK_BOUNDARIES: ${{ inputs.check_boundaries }}
+        SKILL_DIR: ${{ steps.skill.outputs.dir }}
       run: |
         set -euo pipefail
-        python3 "${{ steps.skill.outputs.dir }}/scripts/atlas.py" scan \
+        python3 "$SKILL_DIR/scripts/atlas.py" scan \
           --root . --since "$BASE_SHA" --depth "$DEPTH" --pr-summary atlas-pr.md
         cat atlas-pr.md >> "$GITHUB_STEP_SUMMARY"
         if [[ "${CHECK_BOUNDARIES,,}" == "true" ]]; then
-          python3 "${{ steps.skill.outputs.dir }}/scripts/atlas.py" check --root . --strict
+          python3 "$SKILL_DIR/scripts/atlas.py" check --root . --strict
         fi
     - name: Sticky PR comment (same-repo PRs only)
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

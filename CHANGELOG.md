@@ -2,6 +2,12 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- Pass Action inputs to shell steps through environment variables, and escape boundary rule names and drift warnings in PR summaries (Python and Node).
+
 ## [1.6.0] - 2026-12-12
 
 ### Added

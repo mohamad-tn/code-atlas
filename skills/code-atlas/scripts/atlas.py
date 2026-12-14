@@ -475,11 +475,11 @@ def pr_markdown(graph, delta, boundaries=None):
         viol = check_boundaries(graph, boundaries)
         if viol:
             L += ["**Boundary violations: %d**" % len(viol), ""]
-            L += ["- [%s] %s → %s (%s)" % (v["rule"], md_code(v["from"]), md_code(v["to"]), v["kind"]) for v in viol[:30]]
+            L += ["- [%s] %s → %s (%s)" % (md_code(v["rule"]), md_code(v["from"]), md_code(v["to"]), v["kind"]) for v in viol[:30]]
             L.append("")
     drift = [(f, w) for f in delta["changed"] for w in graph["files"][f].get("drift", [])]
     if drift:
-        L += ["**Architecture drift:**", ""] + ["- %s: %s" % (md_code(f), w) for f, w in drift] + [""]
+        L += ["**Architecture drift:**", ""] + ["- %s: %s" % (md_code(f), md_code(w)) for f, w in drift] + [""]
     L.append("<sub>Static analysis by code-atlas %s; edges are best-effort (imports, C# type references, events). Risk = reach + churn + untested, see [risk-score.md](https://github.com/mohamad-tn/code-atlas/blob/main/skills/code-atlas/references/risk-score.md).</sub>" % VERSION)
     return "\n".join(L) + "\n"
 
