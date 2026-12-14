@@ -276,6 +276,17 @@ class RenderTests(Base):
         if NODE:
             run([*JS, "render", "--root", str(self.repo), "--lang", "en"])
             self.assertEqual(py_md, (self.repo / "CODE_ATLAS.md").read_text("utf-8"))
+            node_visible = (self.repo / "CODE_ATLAS.html").read_text("utf-8")
+            data_pattern = re.compile(r"const DATA = (.*?);(?=\nconst I18N =)", re.S)
+            python_data = data_pattern.search(visible)
+            node_data = data_pattern.search(node_visible)
+            self.assertIsNotNone(python_data)
+            self.assertIsNotNone(node_data)
+            self.assertEqual(json.loads(python_data.group(1)), json.loads(node_data.group(1)))
+            self.assertEqual(
+                data_pattern.sub("const DATA = null;", visible, count=1),
+                data_pattern.sub("const DATA = null;", node_visible, count=1),
+            )
 
     def test_render_contexts_handle_special_names_and_escape_markdown(self):
         self.scan()
@@ -499,6 +510,85 @@ class ViewerAccessibilityTests(unittest.TestCase):
         self.assertIn('"aria-pressed":current===value?"true":"false"', viewer)
         for key in ('historyScope:', 'riskSnapshotScope:', 'testPathNote:', 'exportScope:'):
             self.assertIn(key, viewer)
+
+
+    def test_tabs_labels_focus_restore_and_modal_keyboard_boundary(self):
+        viewer = (SKILL / "assets" / "atlas-viewer.html").read_text("utf-8")
+        self.assertEqual(viewer.count('aria-controls="view"'), 5)
+        for marker in (
+            'role="tabpanel"', 'aria-labelledby="tab-map"',
+            'function moveTabByKeyboard(ev)', 'ev.key==="Home"', 'ev.key==="End"',
+            'setAttribute("tabindex",selected?"0":"-1")',
+            'rtl?"ArrowLeft":"ArrowRight"',
+            'function restoreViewerFocus(key)', 'active.matches?.(":focus-visible")',
+            'JSON.stringify(["file",f])', 'JSON.stringify(["node",node.type,node.id])',
+            'JSON.stringify(["edge",link.from,link.to])',
+            '"aria-label":[f,...status].join(", ")',
+            'setAttribute("aria-pressed",lang==="ar"?"true":"false")',
+            'setAttribute("aria-pressed",role===r?"true":"false")',
+        ):
+            self.assertIn(marker, viewer)
+        start = viewer.index('document.addEventListener("keydown",ev=>{')
+        end = viewer.index('function moveTabByKeyboard(ev)', start)
+        handler = viewer[start:end]
+        self.assertLess(handler.index('if(expandedGraph)'), handler.index('if(shouldFocusSearch(ev))'))
+        self.assertIn('item=>!item.closest("[hidden]")&&item.getClientRects().length', handler)
+
+    def test_dashboard_palette_text_pairs_meet_aa_calculation(self):
+        viewer = (SKILL / "assets" / "atlas-viewer.html").read_text("utf-8")
+        themes = (
+            re.search(r':root\{--bg:#f4f5f7;--surface:#fff;--surface-2:#f8f9fb;--line:#[0-9a-f]{6};--text:(#[0-9a-f]{6});--muted:(#[0-9a-f]{6});--accent:(#[0-9a-f]{6});--accent-soft:(#[0-9a-f]{6})', viewer),
+            re.search(r'@media\(prefers-color-scheme:dark\)\{:root\{--bg:#12161d;--surface:#191f29;--surface-2:#202834;--line:#303a48;--text:(#[0-9a-f]{6});--muted:(#[0-9a-f]{6});--accent:(#[0-9a-f]{6});--accent-soft:(#[0-9a-f]{6})', viewer),
+        )
+        self.assertTrue(all(themes), "expected light and dark theme token declarations")
+
+        def luminance(color):
+            channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+        def contrast(a, b):
+            x, y = luminance(a), luminance(b)
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+        surface_sets = (
+            ("#f4f5f7", "#ffffff", "#f8f9fb", "#fff1ee"),
+            ("#12161d", "#191f29", "#202834", "#392724"),
+        )
+        for theme, backgrounds in zip(themes, surface_sets):
+            foregrounds = theme.groups()[:3]
+            for foreground in foregrounds:
+                for background in backgrounds:
+                    self.assertGreaterEqual(contrast(foreground, background), 4.5,
+                                            f"{foreground} on {background}")
+        for foreground, background in (
+            ("#a15c00", "#fff6df"), ("#b42338", "#fff0f1"), ("#16794b", "#e8f8ef"),
+            ("#f0bd62", "#3a2c17"), ("#ff9da9", "#3c2028"), ("#83d9ad", "#183629"),
+        ):
+            self.assertIn(foreground, viewer)
+            self.assertIn(background, viewer)
+            self.assertGreaterEqual(contrast(foreground, background), 4.5)
+
+    def test_rendered_dashboard_copies_match_the_canonical_template(self):
+        viewer = (SKILL / "assets" / "atlas-viewer.html").read_text("utf-8")
+        pattern = r'const DATA = .*?;(?=\nconst I18N =)'
+        normalize = lambda value: re.sub(pattern, 'const DATA = /*__ATLAS_DATA__*/null;', value,
+                                         count=1, flags=re.S)
+        expected = normalize(viewer)
+        for path in (HERE.parent / "docs/demo/index.html",
+                     HERE.parent / "examples/polyglot/CODE_ATLAS.html",
+                     HERE.parent / "examples/polyglot/atlas.html"):
+            with self.subTest(path=path):
+                self.assertEqual(normalize(path.read_text("utf-8")), expected)
+
+    def test_accessibility_issue_form_is_linked_in_repository_contact_config(self):
+        repository = HERE.parent
+        config = (repository / ".github/ISSUE_TEMPLATE/config.yml").read_text("utf-8")
+        form = (repository / ".github/ISSUE_TEMPLATE/accessibility_barrier.yml").read_text("utf-8")
+        self.assertIn("issues/new?template=accessibility_barrier.yml", config)
+        self.assertIn("name: Accessibility barrier report", form)
+        self.assertIn("id: barrier", form)
+        self.assertIn("id: steps", form)
 
 
 class ViewerBehaviorTests(Base):
