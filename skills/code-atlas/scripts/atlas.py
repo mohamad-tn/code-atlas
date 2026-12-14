@@ -911,10 +911,10 @@ def cmd_check(root, args):
         new_viol, new_cycles = list(viol), list(cycles)
 
     if args.json:
-        payload = {"config": str(path.relative_to(root)) if path else None, "violations": viol, "cycles": cycles,
+        payload = {"config": path.relative_to(root).as_posix() if path else None, "violations": viol, "cycles": cycles,
                    "new_violations": new_viol, "new_cycles": new_cycles}
         if baseline_file:
-            payload["baseline"] = str(baseline_file.relative_to(root))
+            payload["baseline"] = baseline_file.relative_to(root).as_posix()
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     elif not args.quiet:
         if path:
