@@ -23,7 +23,7 @@
 
 Code Atlas is a reusable analysis workflow rather than a dashboard invented anew for each prompt. Its local scanner extracts detectable relationships and saves an incremental graph in the target repository. The CLI, skill, reports and CI can reuse that graph and its focused outputs. An AI agent adds task-specific explanation; developers can inspect every file link and verify uncertain edges in source.
 
-The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels, an expanded graph and selectable views for scan history, risk/test signals, onboarding and exports. It stores only allowlisted interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
+The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels, an expanded graph and selectable views for scan history, risk/test signals, onboarding and exports. It stores only allowlisted interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/). See the [accessibility statement](ACCESSIBILITY.md) or its [Arabic version](ACCESSIBILITY.ar.md) for verified keyboard support and known limits.
 
 ## Why not just ask an AI?
 

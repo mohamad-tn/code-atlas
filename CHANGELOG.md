@@ -2,6 +2,18 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Improved dashboard keyboard navigation, focus restoration, modal focus containment, localized control states and full-path file names.
+- Raised light-theme muted and accent text colors to meet 4.5:1 contrast against declared page and card surfaces.
+
+### Added
+- Added English and Arabic accessibility statements and a dedicated public issue form for accessibility barriers.
+
+### Documentation
+- Linked the accessibility statements from both READMEs and the Pages landing page, and synchronized the Pages demo and polyglot dashboard snapshots with the shared viewer.
+
 ## [1.7.0] - 2026-12-14
 
 ### Fixed

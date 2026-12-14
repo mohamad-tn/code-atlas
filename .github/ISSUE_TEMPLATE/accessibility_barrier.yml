@@ -1,0 +1,45 @@
+name: Accessibility barrier report
+description: Report a barrier in the Code Atlas dashboard or Pages demo
+title: "[Accessibility]: "
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Share only details you are comfortable making public. Do not include secrets or private repository content.
+  - type: input
+    id: page
+    attributes:
+      label: Page or dashboard view
+      description: Which dashboard file, demo page, or view did you use?
+      placeholder: "Pages demo, expanded graph, Arabic mode"
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What blocked you?
+      description: Describe the barrier and what you were trying to do.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the keyboard or pointer actions that led to the barrier.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: "Browser name and version, if known"
+  - type: input
+    id: assistive_technology
+    attributes:
+      label: Assistive technology
+      description: Optional screen reader, switch device, magnifier, or other setup.
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
