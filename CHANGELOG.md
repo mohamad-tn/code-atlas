@@ -2,6 +2,13 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `check` now reports shortest detected import/type-reference cycle paths and supports baselines so existing cycles and boundary violations do not fail checks.
+- The GitHub Action preserves its boundary-only failure gate while still reporting cycles; baseline/config paths are sanitized in human-readable check output.
+- Added Python/Node parity tests and documented cycle checks and baseline workflows in English, Arabic, the skill, and output schemas.
+
 ## [1.7.0] - 2026-12-14
 
 ### Fixed

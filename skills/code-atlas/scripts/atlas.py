@@ -665,26 +665,287 @@ def check_boundaries(graph: dict, config: dict):
     return violations
 
 
+def dependency_cycles(graph: dict):
+    """Return cyclic import/ref edges and one shortest cycle path per cyclic component."""
+    files = graph.get("files") or {}
+    adjacency = {f: set() for f in files}
+    reverse = {f: set() for f in files}
+    kinds = {}
+    for edge in graph.get("edges") or []:
+        a, b = edge.get("from"), edge.get("to")
+        if edge.get("kind") not in ("import", "ref") or a not in files or b not in files:
+            continue
+        adjacency[a].add(b)
+        reverse[b].add(a)
+        kinds.setdefault((a, b), set()).add(edge.get("kind"))
+
+    visited, order = set(), []
+    for start in sorted(files):
+        if start in visited:
+            continue
+        visited.add(start)
+        stack = [(start, iter(sorted(adjacency[start])))]
+        while stack:
+            node, children = stack[-1]
+            try:
+                child = next(children)
+            except StopIteration:
+                order.append(node)
+                stack.pop()
+                continue
+            if child not in visited:
+                visited.add(child)
+                stack.append((child, iter(sorted(adjacency[child]))))
+
+    component_of, components = {}, []
+    for start in reversed(order):
+        if start in component_of:
+            continue
+        index = len(components)
+        members, pending = [], [start]
+        component_of[start] = index
+        while pending:
+            node = pending.pop()
+            members.append(node)
+            for parent in sorted(reverse[node], reverse=True):
+                if parent not in component_of:
+                    component_of[parent] = index
+                    pending.append(parent)
+        components.append(sorted(members))
+
+    cyclic_edges = sorted((a, b) for a in files for b in adjacency[a]
+                          if component_of[a] == component_of[b]
+                          and (a != b or a in adjacency[a]))
+
+    def canonical(path):
+        ring = path[:-1]
+        rotations = [ring[i:] + ring[:i] for i in range(len(ring))]
+        best = min(rotations)
+        return best + [best[0]]
+
+    def cycle_object(path, trigger=None):
+        path = canonical(path)
+        cycle = {"files": path, "edges": [
+            {"from": a, "to": b, "kind": sorted(kinds.get((a, b), {"import"}))[0]}
+            for a, b in zip(path, path[1:])
+        ]}
+        modules = []
+        roots = {"apps", "packages", "services", "libs", "modules"}
+        modules_available = True
+        for file in path[:-1]:
+            parts = file.split("/")
+            module = "/".join(parts[:2]) if len(parts) > 1 and parts[0] in roots else None
+            if not module:
+                modules_available = False
+                break
+            if module and (not modules or modules[-1] != module):
+                modules.append(module)
+        if modules_available and len(set(modules)) > 1:
+            if modules[-1] != modules[0]:
+                modules.append(modules[0])
+            cycle["modules"] = modules
+        if trigger:
+            cycle["trigger"] = {"from": trigger[0], "to": trigger[1]}
+        return cycle
+
+    shortest = {}
+    for members in components:
+        if len(members) == 1 and members[0] not in adjacency[members[0]]:
+            continue
+        candidates = []
+        member_set = set(members)
+        for start in members:
+            queue, previous = [start], {start: None}
+            cursor = 0
+            while cursor < len(queue):
+                node = queue[cursor]
+                cursor += 1
+                for child in sorted(adjacency[node] & member_set):
+                    if child not in previous:
+                        previous[child] = node
+                        queue.append(child)
+            for end in members:
+                if start not in adjacency[end] or end not in previous:
+                    continue
+                tail, node = [], end
+                while node is not None:
+                    tail.append(node)
+                    node = previous[node]
+                path = list(reversed(tail)) + [start]
+                candidate = canonical(path)
+                candidates.append((len(candidate), tuple(candidate), candidate))
+        if candidates:
+            path = min(candidates)[2]
+            obj = cycle_object(path)
+            shortest[tuple(obj["files"])] = obj
+    return cyclic_edges, [shortest[key] for key in sorted(shortest)]
+
+
+def baseline_path(root: Path, requested: str):
+    candidate = Path(requested)
+    candidate = candidate if candidate.is_absolute() else root / candidate
+    resolved = candidate.resolve()
+    try:
+        relative = resolved.relative_to(root.resolve())
+    except ValueError:
+        sys.exit("code-atlas: baseline path must be inside --root")
+    if not relative.parts:
+        sys.exit("code-atlas: baseline path must name a file inside --root")
+    return resolved
+
+
+def load_baseline(path: Path):
+    try:
+        if path.stat().st_size > 5_000_000:
+            sys.exit("code-atlas: baseline file exceeds 5 MB")
+        data = json.loads(path.read_text("utf-8"))
+    except FileNotFoundError:
+        sys.exit("code-atlas: baseline file not found; use --update-baseline to create it")
+    except (OSError, UnicodeError, ValueError):
+        sys.exit("code-atlas: invalid baseline file")
+    version = data.get("version") if isinstance(data, dict) else None
+    if (not isinstance(data, dict) or isinstance(version, bool) or not isinstance(version, (int, float)) or version != 1
+            or not isinstance(data.get("boundary_violations"), list)
+            or not isinstance(data.get("cycle_edges"), list)):
+        sys.exit("code-atlas: baseline must be Code Atlas baseline version 1")
+    boundary_keys, cycle_keys = set(), set()
+    for item in data["boundary_violations"]:
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("rule", "from", "to", "kind")):
+            sys.exit("code-atlas: invalid boundary entry in baseline")
+        boundary_keys.add(tuple(item[k] for k in ("rule", "from", "to", "kind")))
+    for item in data["cycle_edges"]:
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("from", "to")):
+            sys.exit("code-atlas: invalid cycle edge in baseline")
+        cycle_keys.add((item["from"], item["to"]))
+    return boundary_keys, cycle_keys
+
+
+def shortest_cycle_for_edge(graph: dict, anchor):
+    files = graph.get("files") or {}
+    adjacency = {f: set() for f in files}
+    kinds = {}
+    for edge in graph.get("edges") or []:
+        a, b = edge.get("from"), edge.get("to")
+        if edge.get("kind") in ("import", "ref") and a in adjacency and b in adjacency:
+            adjacency[a].add(b)
+            kinds.setdefault((a, b), set()).add(edge["kind"])
+    a, b = anchor
+    if a == b:
+        path = [a, a]
+    else:
+        queue, previous = [b], {b: None}
+        for node in queue:
+            if node == a:
+                break
+            for child in sorted(adjacency[node]):
+                if child not in previous:
+                    previous[child] = node
+                    queue.append(child)
+        if a not in previous:
+            return None
+        tail, node = [], a
+        while node is not None:
+            tail.append(node)
+            node = previous[node]
+        path = [a] + list(reversed(tail))
+    ring = path[:-1]
+    rotations = [ring[i:] + ring[:i] for i in range(len(ring))]
+    best = min(rotations)
+    path = best + [best[0]]
+    cycle = {"files": path, "edges": [
+        {"from": x, "to": y, "kind": sorted(kinds.get((x, y), {"import"}))[0]}
+        for x, y in zip(path, path[1:])
+    ], "trigger": {"from": a, "to": b}}
+    roots = {"apps", "packages", "services", "libs", "modules"}
+    modules = []
+    modules_available = True
+    for file in path[:-1]:
+        parts = file.split("/")
+        module = "/".join(parts[:2]) if len(parts) > 1 and parts[0] in roots else None
+        if not module:
+            modules_available = False
+            break
+        if module and (not modules or modules[-1] != module):
+            modules.append(module)
+    if modules_available and len(set(modules)) > 1:
+        if modules[-1] != modules[0]:
+            modules.append(modules[0])
+        cycle["modules"] = modules
+    return cycle
+
+
 def cmd_check(root, args):
     path, config = load_boundaries(root)
     if config is None:
         if args.strict:
             sys.exit("code-atlas: no code-atlas.boundaries.json (or .code-atlas/boundaries.json) found")
-        if not args.quiet:
-            print("code-atlas: no boundaries file; nothing to check")
-        return 0
     graph = need_graph(root)
-    viol = check_boundaries(graph, config)
-    if args.json:
-        print(json.dumps({"config": str(path.relative_to(root)), "violations": viol}, indent=2, ensure_ascii=False))
+    viol = check_boundaries(graph, config) if config else []
+    cycle_edges, cycles = dependency_cycles(graph)
+    baseline_file = baseline_path(root, args.baseline or "code-atlas.baseline.json") if (args.baseline or args.update_baseline) else None
+    if args.update_baseline:
+        atlas_dir(root)
+        baseline_file.parent.mkdir(parents=True, exist_ok=True)
+        baseline = {"version": 1,
+                    "boundary_violations": [{k: v[k] for k in ("rule", "from", "to", "kind")} for v in viol],
+                    "cycle_edges": [{"from": a, "to": b} for a, b in cycle_edges]}
+        write_json(baseline_file, baseline)
+        baseline_boundaries, baseline_cycles = set(), set(cycle_edges)
+        baseline_boundaries = {tuple(v[k] for k in ("rule", "from", "to", "kind")) for v in baseline["boundary_violations"]}
+        new_viol, new_cycles = [], []
+    elif baseline_file:
+        baseline_boundaries, baseline_cycles = load_baseline(baseline_file)
+        new_viol = [v for v in viol if tuple(v[k] for k in ("rule", "from", "to", "kind")) not in baseline_boundaries]
+        new_cycle_edges = [edge for edge in cycle_edges if edge not in baseline_cycles]
+        new_cycles = []
+        for a, b in new_cycle_edges:
+            cycle = shortest_cycle_for_edge(graph, (a, b))
+            if cycle is None:
+                continue
+            cycle = dict(cycle)
+            cycle["trigger"] = {"from": a, "to": b}
+            if not any(item["files"] == cycle["files"] for item in new_cycles):
+                new_cycles.append(cycle)
+        new_cycles.sort(key=lambda item: (len(item["files"]), item["files"]))
     else:
-        if not args.quiet:
-            print("code-atlas: boundaries %s — %d violation(s)" % (path.relative_to(root), len(viol)))
-            for v in viol[:200]:
-                print("  [%s] %s -%s-> %s%s" % (v["rule"], v["from"], v["kind"], v["to"], (" (" + v["label"] + ")") if v["label"] else ""))
-            if len(viol) > 200:
-                print("  … %d more" % (len(viol) - 200))
-    if viol:
+        new_viol, new_cycles = list(viol), list(cycles)
+
+    if args.json:
+        payload = {"config": str(path.relative_to(root)) if path else None, "violations": viol, "cycles": cycles,
+                   "new_violations": new_viol, "new_cycles": new_cycles}
+        if baseline_file:
+            payload["baseline"] = str(baseline_file.relative_to(root))
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    elif not args.quiet:
+        if path:
+            print("code-atlas: boundaries %s — %d violation(s)" % (md_code(path.relative_to(root).as_posix()), len(viol)))
+        else:
+            print("code-atlas: no boundaries file; no boundary rules to check")
+        print("code-atlas: dependency cycles — %d cyclic component(s)" % len(cycles))
+        if baseline_file:
+            print("code-atlas: baseline %s — %d new boundary violation(s), %d new cycle(s)" %
+                  (md_code(baseline_file.relative_to(root).as_posix()), len(new_viol), len(new_cycles)))
+            shown_viol, shown_cycles = new_viol, new_cycles
+        else:
+            shown_viol, shown_cycles = viol, cycles
+        for v in shown_viol[:200]:
+            print("  [%s] %s -%s-> %s%s" % (md_code(v["rule"]), md_code(v["from"]), md_code(v["kind"]),
+                                            md_code(v["to"]), (" (" + md_code(v["label"]) + ")") if v["label"] else ""))
+        if len(shown_viol) > 200:
+            print("  … %d more boundary violation(s)" % (len(shown_viol) - 200))
+        for cycle in shown_cycles[:100]:
+            print("  cycle: " + " -> ".join(md_code(f) for f in cycle["files"]))
+            if cycle.get("modules"):
+                print("    modules: " + " -> ".join(md_code(m) for m in cycle["modules"]))
+        if len(shown_cycles) > 100:
+            print("  … %d more cycle(s)" % (len(shown_cycles) - 100))
+        if args.update_baseline:
+            print("code-atlas: baseline updated with %d boundary violation(s) and %d cyclic edge(s)" %
+                  (len(viol), len(cycle_edges)))
+    if args.update_baseline:
+        return 0
+    ignore_cycles = args.ignore_cycles or os.environ.get("CODE_ATLAS_IGNORE_CYCLES") == "1"
+    if new_viol or (new_cycles and not ignore_cycles):
         return 1
     return 0
 
@@ -811,9 +1072,12 @@ def main(argv=None):
     r = sub.add_parser("render", help="write CODE_ATLAS.md and .code-atlas/atlas.html")
     r.add_argument("--lang", choices=("en", "ar"), default="en")
     r.add_argument("--out", default="CODE_ATLAS.md")
-    c = sub.add_parser("check", help="fail if architecture boundary rules are violated")
+    c = sub.add_parser("check", help="check dependency cycles and architecture boundary rules")
     c.add_argument("--json", action="store_true")
     c.add_argument("--strict", action="store_true", help="fail when no boundaries file exists")
+    c.add_argument("--baseline", default="", help="compare against a baseline file (relative to --root)")
+    c.add_argument("--update-baseline", action="store_true", help="write current findings to --baseline or code-atlas.baseline.json")
+    c.add_argument("--ignore-cycles", action="store_true", help="report cycles without failing (for boundary-only CI gates)")
     c.add_argument("--quiet", action="store_true")
     for p in (s, sub.choices["impact"], sub.choices["slice"], r, c):
         p.add_argument("--root", default=".")

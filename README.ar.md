@@ -21,7 +21,7 @@
 | اختيار الاختبارات | ملفات الاختبار التي يصل إليها مسار اعتماد مكتشف، مع الملفات التي لا يصل إليها مسار اختبار؛ وهذا ليس قياسًا للتغطية |
 | تزويد الوكيل بسياق مركز | الأمر `slice` يعرض ملخصًا موجزًا للملف واعتماداته ومستخدميه وأحداثه والتنبيهات التقديرية |
 | مراجعة طلب دمج | إجراء GitHub آمن مع طلبات الدمج من النسخ المتفرعة، يعرض الأثر والاختبارات ودرجة مخاطر موثقة |
-| فرض حدود معمارية | قواعد اختيارية في `code-atlas.boundaries.json` يمكن فحصها محليًا أو في CI |
+| فرض قواعد المعمارية | قواعد اختيارية في `code-atlas.boundaries.json` وفحص دورات الاستيراد، مع خط أساس للمخالفات الموجودة |
 
 أطلس الكود مسار تحليل قابل لإعادة الاستخدام، لا لوحة تُخترع من جديد مع كل طلب. ينشئ المحلل المحلي خريطة اعتماد من العلاقات التي يكتشفها ويحدّثها تدريجيًا داخل المستودع. تعيد CLI والمهارة والتقارير وCI استخدام البيانات والمخرجات المركزة نفسها؛ ويضيف الوكيل شرحًا يناسب المهمة. يستطيع المبرمج فتح روابط الملفات والتحقق من العلاقات غير المؤكدة في المصدر.
 
@@ -200,7 +200,9 @@ code-atlas scan --root .                                  # بناء/تحديث 
 code-atlas render --root . --lang ar                      # التقارير واللوحة (استخدم en للإنجليزية)
 code-atlas impact src/lib/cart.ts --root .                # الملفات المتأثرة والاختبارات المكتشفة
 code-atlas slice src/lib/cart.ts --root .                 # سياق موجز لملف
-code-atlas check --root .                                 # فحص حدود المعمارية المعرّفة
+code-atlas check --root .                                 # فحص دورات الاعتماد والحدود المعرّفة
+code-atlas check --root . --update-baseline               # كتابة النتائج الحالية في code-atlas.baseline.json
+code-atlas check --root . --baseline code-atlas.baseline.json # الفشل عند ظهور نتائج جديدة فقط
 code-atlas scan --root . --since origin/main              # تحليل تغييرات Git منذ مرجع
 code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 ```
@@ -228,7 +230,7 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 
 - **الأثر:** `code-atlas impact path/to/file.ts --root .` يعرض الملفات التي تعتمد على الملف المستهدف بحسب المسافة، وملفات الاختبار التي يصلها مسار اعتماد. يحد `--depth N` نطاق البحث، ويُخرج `--json` بيانات قابلة للمعالجة.
 - **سياق الوكيل:** `code-atlas slice path/to/file.ts --root .` يعرض سياقًا مركزًا قبل تعديل الملف.
-- **حدود المعمارية:** أضف `code-atlas.boundaries.json` إلى جذر المستودع ثم نفّذ `code-atlas check --root .`. راجع [`boundaries.md`](skills/code-atlas/references/boundaries.md). ويمكن للإجراء فرض هذه القواعد عبر `check_boundaries: true`.
+- **فحوص المعمارية:** يعرض `code-atlas check --root .` دورات الاستيراد ومراجع الأنواع المكتشفة (مع أقصر مسارات الملفات) ومخالفات الحدود المعرّفة. يكتب `--update-baseline` ملف `code-atlas.baseline.json` القابل للتتبع في جذر المستودع؛ راجعه وأودعه، ثم مرّره عبر `--baseline code-atlas.baseline.json` كي يفشل CI عند الدورات أو مخالفات الحدود الجديدة فقط. يجب أن يبقى ملف خط الأساس داخل `--root`، كما أن كشف الدورات/الوحدات تقديري ويعتمد العلاقات المكتشفة فقط. أضف `code-atlas.boundaries.json` إلى جذر المستودع لضبط قواعد الحدود. راجع [`boundaries.md`](skills/code-atlas/references/boundaries.md). يحافظ خيار `check_boundaries: true` في إجراء GitHub على سلوكه السابق: يفشل عند مخالفات الحدود، ويعرض الدورات دون أن يفشل بسببها؛ استخدم CLI لفرض فحوص الدورات أو المقارنة بخط أساس.
 - **التغييرات:** يقارن `scan --since origin/main` نطاقًا في Git، ويكتب الخيار `--pr-summary PATH` تقرير أثر Markdown إضافيًا.
 
 ## GitHub Actions لطلبات الدمج

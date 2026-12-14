@@ -47,3 +47,11 @@ This is the only file the agent needs to read after a scan. `notice` states that
 
 `{file, lang, framework, symbols[≤40], depends_on[≤30], used_by[≤30], publishes, consumes, tests[≤20], impacted_count, drift, notes}`.
 Typically 200–600 tokens: give it to the agent before it edits that file.
+
+## `check --json`
+
+The response contains `{config, violations[], cycles[], new_violations[], new_cycles[]}` and includes `baseline` when a baseline path is selected. `config` is the relative boundary-config path or `null`. Boundary violations retain their `{rule, from, to, kind, label}` fields. Each cycle contains `files` (a shortest path with the starting file repeated), `edges` (`from`, `to`, `kind`) and optional heuristic `modules` labels for conventional workspace folders. Without a baseline, `new_violations` and `new_cycles` equal all current findings; in comparison mode (`--baseline` without `--update-baseline`), they contain only findings absent from the baseline. During `--update-baseline`, both `new_*` arrays are empty because the current findings are being recorded as accepted. Existing `violations` and `cycles` remain present in every mode.
+
+## Baseline JSON (version 1)
+
+`check --update-baseline` writes the trackable root-level `code-atlas.baseline.json` by default. The shape is `{version: 1, boundary_violations: [{rule, from, to, kind}], cycle_edges: [{from, to}]}`. A baseline comparison treats these strings only as data, requires the file to resolve inside `--root`, and fails for newly detected boundary violations or newly cyclic file edges. Update is an explicit action that replaces the snapshot with all current findings.

@@ -60,6 +60,15 @@ const CS_NS_RX = /^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)/gm;
 const WORD_RX = /[A-Za-z_][A-Za-z0-9_]*/g;
 
 const uniqSorted = a => [...new Set(a)].sort();
+const compareText = (a, b) => {
+  const x = [...a].map(ch => ch.codePointAt(0)), y = [...b].map(ch => ch.codePointAt(0));
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+};
+const compareTextArrays = (a, b) => {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) { const order = compareText(a[i], b[i]); if (order) return order; }
+  return a.length - b.length;
+};
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const isTest = rel => TEST_RE.test(rel);
 const extOf = rel => { const b = rel.split('/').pop(); const i = b.lastIndexOf('.'); return i > 0 ? b.slice(i).toLowerCase() : ''; };
@@ -498,26 +507,238 @@ function checkBoundaries(graph, config) {
       }
     }
   }
-  return violations.sort((a, b) => a.rule.localeCompare(b.rule) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.kind.localeCompare(b.kind));
+  return violations.sort((a, b) => compareText(a.rule, b.rule) || compareText(a.from, b.from) || compareText(a.to, b.to) || compareText(a.kind, b.kind));
+}
+
+function dependencyCycles(graph) {
+  const files = graph.files || {}, adjacency = Object.create(null), reverse = Object.create(null), kinds = new Map();
+  for (const f of Object.keys(files)) { adjacency[f] = new Set(); reverse[f] = new Set(); }
+  for (const edge of graph.edges || []) {
+    const { from: a, to: b, kind } = edge;
+    if (!['import', 'ref'].includes(kind) || !Object.hasOwn(files, a) || !Object.hasOwn(files, b)) continue;
+    adjacency[a].add(b); reverse[b].add(a);
+    const key = a + '\0' + b;
+    if (!kinds.has(key)) kinds.set(key, new Set());
+    kinds.get(key).add(kind);
+  }
+  const visited = new Set(), order = [];
+  for (const start of Object.keys(files).sort(compareText)) {
+    if (visited.has(start)) continue;
+    visited.add(start);
+    const stack = [{ node: start, children: [...adjacency[start]].sort(compareText), index: 0 }];
+    while (stack.length) {
+      const top = stack[stack.length - 1];
+      if (top.index >= top.children.length) { order.push(top.node); stack.pop(); continue; }
+      const child = top.children[top.index++];
+      if (!visited.has(child)) {
+        visited.add(child);
+        stack.push({ node: child, children: [...adjacency[child]].sort(compareText), index: 0 });
+      }
+    }
+  }
+  const componentOf = new Map(), components = [];
+  for (const start of order.reverse()) {
+    if (componentOf.has(start)) continue;
+    const index = components.length, members = [], pending = [start];
+    componentOf.set(start, index);
+    while (pending.length) {
+      const node = pending.pop(); members.push(node);
+      for (const parent of [...reverse[node]].sort(compareText).reverse()) if (!componentOf.has(parent)) {
+        componentOf.set(parent, index); pending.push(parent);
+      }
+    }
+    components.push(members.sort(compareText));
+  }
+  const cycleEdges = [];
+  for (const a of Object.keys(files).sort(compareText)) for (const b of [...adjacency[a]].sort(compareText)) {
+    if (componentOf.get(a) === componentOf.get(b)) cycleEdges.push([a, b]);
+  }
+  const canonical = pathNodes => {
+    const ring = pathNodes.slice(0, -1), rotations = ring.map((_, i) => [...ring.slice(i), ...ring.slice(0, i)]);
+    rotations.sort(compareTextArrays);
+    return [...rotations[0], rotations[0][0]];
+  };
+  const cycleObject = pathNodes => {
+    const p = canonical(pathNodes), result = { files: p, edges: p.slice(0, -1).map((a, i) => {
+      const b = p[i + 1], edgeKinds = [...(kinds.get(a + '\0' + b) || ['import'])].sort();
+      return { from: a, to: b, kind: edgeKinds[0] };
+    }) };
+    const roots = new Set(['apps', 'packages', 'services', 'libs', 'modules']), modules = [];
+    let modulesAvailable = true;
+    for (const file of p.slice(0, -1)) {
+      const parts = file.split('/'), module = parts.length > 1 && roots.has(parts[0]) ? parts.slice(0, 2).join('/') : null;
+      if (!module) { modulesAvailable = false; break; }
+      if (module && modules[modules.length - 1] !== module) modules.push(module);
+    }
+    if (modulesAvailable && new Set(modules).size > 1) {
+      if (modules[modules.length - 1] !== modules[0]) modules.push(modules[0]);
+      result.modules = modules;
+    }
+    return result;
+  };
+  const shortest = new Map();
+  for (const members of components) {
+    if (members.length === 1 && !adjacency[members[0]].has(members[0])) continue;
+    const memberSet = new Set(members), candidates = [];
+    for (const start of members) {
+      const queue = [start], previous = new Map([[start, null]]);
+      for (let cursor = 0; cursor < queue.length; cursor++) {
+        const node = queue[cursor];
+        for (const child of [...adjacency[node]].filter(x => memberSet.has(x)).sort(compareText)) if (!previous.has(child)) {
+          previous.set(child, node); queue.push(child);
+        }
+      }
+      for (const end of members) {
+        if (!adjacency[end].has(start) || !previous.has(end)) continue;
+        const tail = []; let node = end;
+        while (node !== null) { tail.push(node); node = previous.get(node); }
+        const p = canonical([...tail.reverse(), start]);
+        candidates.push({ length: p.length, path: p });
+      }
+    }
+    if (candidates.length) {
+      candidates.sort((a, b) => a.length - b.length || compareTextArrays(a.path, b.path));
+      const result = cycleObject(candidates[0].path);
+      shortest.set(result.files.join('\0'), result);
+    }
+  }
+  return { cycleEdges, cycles: [...shortest.keys()].sort(compareText).map(key => shortest.get(key)) };
+}
+
+function shortestCyclePath(adjacency, a, b) {
+  if (a === b) return [a, a];
+  const queue = [b], previous = new Map([[b, null]]);
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const node = queue[cursor];
+    if (node === a) break;
+    for (const child of [...(adjacency[node] || [])].sort(compareText)) if (!previous.has(child)) {
+      previous.set(child, node); queue.push(child);
+    }
+  }
+  if (!previous.has(a)) return null;
+  const tail = []; let node = a;
+  while (node !== null) { tail.push(node); node = previous.get(node); }
+  return [a, ...tail.reverse()];
+}
+
+function shortestCycleForEdge(graph, a, b) {
+  const files = graph.files || {}, adjacency = Object.create(null), kinds = new Map();
+  for (const f of Object.keys(files)) adjacency[f] = new Set();
+  for (const edge of graph.edges || []) if (['import', 'ref'].includes(edge.kind) && Object.hasOwn(adjacency, edge.from) && Object.hasOwn(adjacency, edge.to)) {
+    adjacency[edge.from].add(edge.to);
+    const key = edge.from + '\0' + edge.to;
+    if (!kinds.has(key)) kinds.set(key, new Set());
+    kinds.get(key).add(edge.kind);
+  }
+  const pathNodes = shortestCyclePath(adjacency, a, b);
+  if (!pathNodes) return null;
+  const ring = pathNodes.slice(0, -1), rotations = ring.map((_, i) => [...ring.slice(i), ...ring.slice(0, i)]);
+  rotations.sort(compareTextArrays);
+  const p = [...rotations[0], rotations[0][0]], result = { files: p,
+    edges: p.slice(0, -1).map((from, i) => {
+      const to = p[i + 1]; return { from, to, kind: [...(kinds.get(from + '\0' + to) || ['import'])].sort()[0] };
+    }), trigger: { from: a, to: b } };
+  const roots = new Set(['apps', 'packages', 'services', 'libs', 'modules']), modules = [];
+  let modulesAvailable = true;
+  for (const file of p.slice(0, -1)) {
+    const parts = file.split('/'), module = parts.length > 1 && roots.has(parts[0]) ? parts.slice(0, 2).join('/') : null;
+    if (!module) { modulesAvailable = false; break; }
+    if (module && modules[modules.length - 1] !== module) modules.push(module);
+  }
+  if (modulesAvailable && new Set(modules).size > 1) {
+    if (modules[modules.length - 1] !== modules[0]) modules.push(modules[0]);
+    result.modules = modules;
+  }
+  return result;
+}
+
+function baselinePath(root, requested) {
+  const candidate = path.resolve(root, requested), rootReal = fs.realpathSync(root);
+  const inside = target => { const rel = path.relative(rootReal, target); return rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); };
+  let actual;
+  try { actual = fs.realpathSync(candidate); }
+  catch {
+    let ancestor = path.dirname(candidate);
+    while (!fs.existsSync(ancestor) && ancestor !== path.dirname(ancestor)) ancestor = path.dirname(ancestor);
+    actual = path.join(fs.realpathSync(ancestor), path.relative(ancestor, candidate));
+  }
+  if (!inside(actual)) die('code-atlas: baseline path must name a file inside --root');
+  return candidate;
+}
+
+function loadBaseline(file) {
+  let data;
+  try {
+    if (fs.statSync(file).size > 5_000_000) die('code-atlas: baseline file exceeds 5 MB');
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    if (e.code === 'ENOENT') die('code-atlas: baseline file not found; use --update-baseline to create it');
+    if (e.code === 'ERR_EXIT') throw e;
+    die('code-atlas: invalid baseline file');
+  }
+  if (!data || typeof data !== 'object' || data.version !== 1 || !Array.isArray(data.boundary_violations) || !Array.isArray(data.cycle_edges)) die('code-atlas: baseline must be Code Atlas baseline version 1');
+  const boundaryKeys = new Set(), cycleKeys = new Set();
+  for (const item of data.boundary_violations) {
+    if (!item || !['rule', 'from', 'to', 'kind'].every(k => typeof item[k] === 'string')) die('code-atlas: invalid boundary entry in baseline');
+    boundaryKeys.add(JSON.stringify([item.rule, item.from, item.to, item.kind]));
+  }
+  for (const item of data.cycle_edges) {
+    if (!item || typeof item.from !== 'string' || typeof item.to !== 'string') die('code-atlas: invalid cycle edge in baseline');
+    cycleKeys.add(JSON.stringify([item.from, item.to]));
+  }
+  return { boundaryKeys, cycleKeys };
 }
 
 function cmdCheck(root, a) {
   const loaded = loadBoundaries(root);
   if (!loaded) {
     if (a.strict) die('code-atlas: no code-atlas.boundaries.json (or .code-atlas/boundaries.json) found');
-    if (!a.quiet) console.log('code-atlas: no boundaries file; nothing to check');
-    return;
   }
-  const graph = needGraph(root);
-  const viol = checkBoundaries(graph, loaded.config);
+  const graph = needGraph(root), viol = loaded ? checkBoundaries(graph, loaded.config) : [];
+  const { cycleEdges, cycles } = dependencyCycles(graph);
+  const baselineFile = (a.baseline || a.updateBaseline) ? baselinePath(root, a.baseline || 'code-atlas.baseline.json') : null;
+  let newViol, newCycles;
+  if (a.updateBaseline) {
+    atlasDir(root);
+    fs.mkdirSync(path.dirname(baselineFile), { recursive: true });
+    writeJson(baselineFile, { version: 1,
+      boundary_violations: viol.map(v => ({ rule: v.rule, from: v.from, to: v.to, kind: v.kind })),
+      cycle_edges: cycleEdges.map(([from, to]) => ({ from, to })) });
+    newViol = []; newCycles = [];
+  } else if (baselineFile) {
+    const baseline = loadBaseline(baselineFile);
+    newViol = viol.filter(v => !baseline.boundaryKeys.has(JSON.stringify([v.rule, v.from, v.to, v.kind])));
+    const newCycleEdges = cycleEdges.filter(([from, to]) => !baseline.cycleKeys.has(JSON.stringify([from, to])));
+    newCycles = [];
+    for (const [from, to] of newCycleEdges) {
+      const cycle = shortestCycleForEdge(graph, from, to);
+      if (cycle && !newCycles.some(item => JSON.stringify(item.files) === JSON.stringify(cycle.files))) newCycles.push(cycle);
+    }
+    newCycles.sort((x, y) => x.files.length - y.files.length || compareTextArrays(x.files, y.files));
+  } else { newViol = [...viol]; newCycles = [...cycles]; }
   if (a.json) {
-    console.log(JSON.stringify({ config: path.relative(root, loaded.path).split(path.sep).join('/'), violations: viol }, null, 2));
+    const payload = { config: loaded ? path.relative(root, loaded.path).split(path.sep).join('/') : null,
+      violations: viol, cycles, new_violations: newViol, new_cycles: newCycles };
+    if (baselineFile) payload.baseline = path.relative(root, baselineFile).split(path.sep).join('/');
+    console.log(JSON.stringify(payload, null, 2));
   } else if (!a.quiet) {
-    console.log(`code-atlas: boundaries ${path.relative(root, loaded.path).split(path.sep).join('/')} — ${viol.length} violation(s)`);
-    for (const v of viol.slice(0, 200)) console.log(`  [${v.rule}] ${v.from} -${v.kind}-> ${v.to}${v.label ? ' (' + v.label + ')' : ''}`);
-    if (viol.length > 200) console.log(`  … ${viol.length - 200} more`);
+    if (loaded) console.log(`code-atlas: boundaries ${mdCode(path.relative(root, loaded.path).split(path.sep).join('/'))} — ${viol.length} violation(s)`);
+    else console.log('code-atlas: no boundaries file; no boundary rules to check');
+    console.log(`code-atlas: dependency cycles — ${cycles.length} cyclic component(s)`);
+    const shownViol = baselineFile ? newViol : viol, shownCycles = baselineFile ? newCycles : cycles;
+    if (baselineFile) console.log(`code-atlas: baseline ${mdCode(path.relative(root, baselineFile).split(path.sep).join('/'))} — ${newViol.length} new boundary violation(s), ${newCycles.length} new cycle(s)`);
+    for (const v of shownViol.slice(0, 200)) console.log(`  [${mdCode(v.rule)}] ${mdCode(v.from)} -${mdCode(v.kind)}-> ${mdCode(v.to)}${v.label ? ' (' + mdCode(v.label) + ')' : ''}`);
+    if (shownViol.length > 200) console.log(`  … ${shownViol.length - 200} more boundary violation(s)`);
+    for (const cycle of shownCycles.slice(0, 100)) {
+      console.log('  cycle: ' + cycle.files.map(mdCode).join(' -> '));
+      if (cycle.modules) console.log('    modules: ' + cycle.modules.map(mdCode).join(' -> '));
+    }
+    if (shownCycles.length > 100) console.log(`  … ${shownCycles.length - 100} more cycle(s)`);
+    if (a.updateBaseline) console.log(`code-atlas: baseline updated with ${viol.length} boundary violation(s) and ${cycleEdges.length} cyclic edge(s)`);
   }
-  if (viol.length) process.exit(1);
+  if (a.updateBaseline) return;
+  const ignoreCycles = a.ignoreCycles || process.env.CODE_ATLAS_IGNORE_CYCLES === '1';
+  if (newViol.length || (newCycles.length && !ignoreCycles)) process.exit(1);
 }
 
 function cmdRender(root, a) {
@@ -613,9 +834,9 @@ function cmdRender(root, a) {
 }
 
 function parseArgs(argv) {
-  const a = { cmd: argv[0], root: '.', depth: 3, since: '', prSummary: '', quiet: false, json: false, strict: false, lang: 'en', out: 'CODE_ATLAS.md', target: '' };
+  const a = { cmd: argv[0], root: '.', depth: 3, since: '', prSummary: '', quiet: false, json: false, strict: false, baseline: '', updateBaseline: false, ignoreCycles: false, lang: 'en', out: 'CODE_ATLAS.md', target: '' };
   if (a.cmd === '--version') { console.log(VERSION); process.exit(0); }
-  const usage = 'usage: atlas.mjs {scan|impact|slice|render|check} [--root DIR] [--depth N] [--since REF] [--pr-summary FILE] [--quiet] [--json] [--strict] [--lang en|ar] [--out FILE] [target]';
+  const usage = 'usage: atlas.mjs {scan|impact|slice|render|check} [--root DIR] [--depth N] [--since REF] [--pr-summary FILE] [--quiet] [--json] [--strict] [--baseline PATH] [--update-baseline] [--ignore-cycles] [--lang en|ar] [--out FILE] [target]';
   if (!['scan', 'impact', 'slice', 'render', 'check'].includes(a.cmd)) die(usage);
   for (let i = 1; i < argv.length; i++) {
     const k = argv[i], v = () => (i + 1 < argv.length ? argv[++i] : die(`code-atlas: ${k} needs a value`));
@@ -625,6 +846,8 @@ function parseArgs(argv) {
       a.depth = Number(raw);
     } else if (k === '--since') a.since = v();
     else if (k === '--pr-summary') a.prSummary = v(); else if (k === '--quiet') a.quiet = true; else if (k === '--json') a.json = true; else if (k === '--strict') a.strict = true;
+    else if (k === '--baseline') a.baseline = v(); else if (k === '--update-baseline') a.updateBaseline = true;
+    else if (k === '--ignore-cycles') a.ignoreCycles = true;
     else if (k === '--lang') { a.lang = v(); if (!(Object.hasOwn(T, a.lang))) die('code-atlas: --lang must be en or ar'); }
     else if (k === '--out') a.out = v(); else if (!k.startsWith('--') && !a.target) a.target = k; else die(usage);
   }

@@ -416,10 +416,149 @@ class RiskTests(Base):
 
 
 class BoundaryTests(Base):
+    def test_dependency_cycles_report_shortest_path_and_parity(self):
+        sources = {
+            "packages/alpha/src/a.ts": "import '../../beta/src/b';\nimport '../../gamma/src/c';\n",
+            "packages/beta/src/b.ts": "import '../../alpha/src/a';\n",
+            "packages/gamma/src/c.ts": "import './d';\n",
+            "packages/gamma/src/d.ts": "import '../../alpha/src/a';\n",
+        }
+        for relative, source in sources.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, "utf-8")
+        self.scan()
+        py = run([*PY, "check", "--root", str(self.repo), "--json"], check=False)
+        self.assertEqual(py.returncode, 1)
+        payload = json.loads(py.stdout)
+        self.assertIsNone(payload["config"])
+        self.assertEqual(len(payload["cycles"]), 1)
+        cycle = payload["cycles"][0]
+        self.assertEqual(cycle["files"], ["packages/alpha/src/a.ts", "packages/beta/src/b.ts", "packages/alpha/src/a.ts"])
+        self.assertEqual(cycle["modules"], ["packages/alpha", "packages/beta", "packages/alpha"])
+        if NODE:
+            js = run([*JS, "check", "--root", str(self.repo), "--json"], check=False)
+            self.assertEqual(js.returncode, py.returncode)
+            self.assertEqual(json.loads(js.stdout), payload)
+
+    def test_ignore_cycles_reports_without_failing_and_matches_node(self):
+        for relative, source in {
+            "web/cycle-a.ts": "import './cycle-b';\n",
+            "web/cycle-b.ts": "import './cycle-a';\n",
+        }.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, "utf-8")
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps({"version": 1, "rules": []}), "utf-8")
+        self.scan()
+        py = run([*PY, "check", "--root", str(self.repo), "--strict", "--ignore-cycles", "--json"], check=False)
+        self.assertEqual(py.returncode, 0)
+        self.assertEqual(len(json.loads(py.stdout)["cycles"]), 1)
+        action_env = {**os.environ, "CODE_ATLAS_IGNORE_CYCLES": "1"}
+        py_env = run([*PY, "check", "--root", str(self.repo), "--strict", "--json"], check=False, env=action_env)
+        self.assertEqual(py_env.returncode, 0)
+        self.assertEqual(json.loads(py_env.stdout), json.loads(py.stdout))
+        if NODE:
+            js = run([*JS, "check", "--root", str(self.repo), "--strict", "--ignore-cycles", "--json"], check=False)
+            self.assertEqual(js.returncode, py.returncode)
+            self.assertEqual(json.loads(js.stdout), json.loads(py.stdout))
+            js_env = run([*JS, "check", "--root", str(self.repo), "--strict", "--json"], check=False, env=action_env)
+            self.assertEqual(js_env.returncode, py_env.returncode)
+            self.assertEqual(json.loads(js_env.stdout), json.loads(py_env.stdout))
+
+    def test_baseline_boolean_version_rejected_with_parity(self):
+        self.scan()
+        baseline = self.repo / "invalid-baseline.json"
+        baseline.write_text('{"version":true,"boundary_violations":[],"cycle_edges":[]}', "utf-8")
+        py = run([*PY, "check", "--root", str(self.repo), "--baseline", str(baseline), "--json"], check=False)
+        self.assertNotEqual(py.returncode, 0)
+        self.assertIn("baseline must be Code Atlas baseline version 1", py.stderr)
+        if NODE:
+            js = run([*JS, "check", "--root", str(self.repo), "--baseline", str(baseline), "--json"], check=False)
+            self.assertNotEqual(js.returncode, 0)
+            self.assertEqual(js.stderr, py.stderr)
+
+    def test_baseline_integer_valued_number_matches_node(self):
+        self.scan()
+        baseline = self.repo / "numeric-baseline.json"
+        baseline.write_text('{"version":1.0,"boundary_violations":[],"cycle_edges":[]}', "utf-8")
+        py = run([*PY, "check", "--root", str(self.repo), "--baseline", str(baseline), "--json"], check=False)
+        self.assertEqual(py.returncode, 0)
+        if NODE:
+            js = run([*JS, "check", "--root", str(self.repo), "--baseline", str(baseline), "--json"], check=False)
+            self.assertEqual(js.returncode, py.returncode)
+            self.assertEqual(json.loads(js.stdout), json.loads(py.stdout))
+
+    def test_baseline_path_is_sanitized_in_human_output(self):
+        self.scan()
+        filename = "baseline-\x1b\u202e.json"
+        (self.repo / filename).write_text(json.dumps({"version": 1, "boundary_violations": [], "cycle_edges": []}), "utf-8")
+        py = run([*PY, "check", "--root", str(self.repo), "--baseline", filename], check=False)
+        self.assertEqual(py.returncode, 0)
+        self.assertNotIn("\x1b", py.stdout)
+        self.assertNotIn("\u202e", py.stdout)
+        if NODE:
+            js = run([*JS, "check", "--root", str(self.repo), "--baseline", filename], check=False)
+            self.assertEqual(js.returncode, py.returncode)
+            self.assertEqual(js.stdout, py.stdout)
+
+    def test_baseline_only_fails_on_new_cycles_and_boundary_violations(self):
+        self.scan()
+        run([*PY, "check", "--root", str(self.repo), "--update-baseline"])
+        self.assertTrue((self.repo / "code-atlas.baseline.json").is_file())
+        baseline = ".code-atlas/check-baseline.json"
+        initialized = run([*PY, "check", "--root", str(self.repo), "--baseline", baseline,
+                           "--update-baseline", "--json"])
+        self.assertEqual(json.loads(initialized.stdout)["new_cycles"], [])
+        self.assertTrue((self.repo / baseline).is_file())
+
+        for relative, source in {
+            "web/lib/cycle-a.ts": "import './cycle-b';\n",
+            "web/lib/cycle-b.ts": "import './cycle-a';\n",
+            "api/new-contract.ts": "export const value = 1;\n",
+            "web/lib/new-boundary.ts": "import '../../api/new-contract';\n",
+        }.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, "utf-8")
+        config = {"version": 1, "rules": [{"name": "web-to-api", "from": ["web/**"], "deny": ["api/**"]}]}
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps(config), "utf-8")
+        self.scan()
+        first = run([*PY, "check", "--root", str(self.repo), "--baseline", baseline, "--json"], check=False)
+        self.assertEqual(first.returncode, 1)
+        first_payload = json.loads(first.stdout)
+        self.assertEqual(len(first_payload["new_cycles"]), 1)
+        self.assertEqual(len(first_payload["new_violations"]), 1)
+
+        updated = run([*PY, "check", "--root", str(self.repo), "--baseline", baseline, "--update-baseline"])
+        self.assertIn("baseline updated", updated.stdout)
+        unchanged = run([*PY, "check", "--root", str(self.repo), "--baseline", baseline, "--json"])
+        self.assertEqual(json.loads(unchanged.stdout)["new_violations"], [])
+        self.assertEqual(json.loads(unchanged.stdout)["new_cycles"], [])
+
+        (self.repo / "api/another-contract.ts").write_text("export const another = 2;\n", "utf-8")
+        (self.repo / "web/lib/another-boundary.ts").write_text("import '../../api/another-contract';\n", "utf-8")
+        self.scan()
+        added = run([*PY, "check", "--root", str(self.repo), "--baseline", baseline, "--json"], check=False)
+        self.assertEqual(added.returncode, 1)
+        self.assertEqual(len(json.loads(added.stdout)["new_violations"]), 1)
+        self.assertEqual(json.loads(added.stdout)["new_cycles"], [])
+        if NODE:
+            js = run([*JS, "check", "--root", str(self.repo), "--baseline", baseline, "--json"], check=False)
+            self.assertEqual(js.returncode, added.returncode)
+            self.assertEqual(json.loads(js.stdout), json.loads(added.stdout))
+
+    def test_baseline_paths_are_confined_to_root(self):
+        self.scan()
+        outside = self.tmp / "outside.json"
+        result = run([*PY, "check", "--root", str(self.repo), "--baseline", str(outside), "--json"], check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("inside --root", result.stderr)
+
     def test_check_passes_without_config(self):
         self.scan()
         out = run([*PY, "check", "--root", str(self.repo)])
-        self.assertIn("nothing to check", out.stdout)
+        self.assertIn("no boundary rules to check", out.stdout)
 
     def test_check_detects_and_parity(self):
         self.scan()
@@ -664,7 +803,7 @@ class PackagingAndActionTests(unittest.TestCase):
         self.assertIn("check_boundaries:", text)
         self.assertIn("CHECK_BOUNDARIES: ${{ inputs.check_boundaries }}", text)
         self.assertIn('if [[ "${CHECK_BOUNDARIES,,}" == "true" ]]', text)
-        self.assertIn("scripts/atlas.py\" check --root . --strict", text)
+        self.assertIn('CODE_ATLAS_IGNORE_CYCLES=1 python3 "$SKILL_DIR/scripts/atlas.py" check --root . --strict', text)
 
     @unittest.skipUnless(NPM and NODE, "npm and Node.js required")
     def test_npm_local_install_exposes_cli(self):
