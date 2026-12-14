@@ -202,6 +202,8 @@ code-atlas impact src/lib/cart.ts --root .                # الملفات ال�
 code-atlas slice src/lib/cart.ts --root .                 # سياق موجز لملف
 code-atlas brief --root .                                 # ملخص موجز للمستودع موجّه للوكلاء
 code-atlas brief --root . --json --max-chars 6000         # ملخص منظّم ضمن حد للحجم
+code-atlas refresh --root .                               # تحديث صريح للكتلة المحددة في ملف تعليمات الوكيل
+code-atlas refresh --root . --file CLAUDE.md              # اختيار ملف الجذر صراحةً
 code-atlas check --root .                                 # فحص حدود المعمارية المعرّفة
 code-atlas scan --root . --since origin/main              # تحليل تغييرات Git منذ مرجع
 code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
@@ -216,6 +218,7 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 - `.code-atlas/delta-pending.json` — ملخص التغيير الأخير والأثر المحسوب مسبقًا.
 - `.code-atlas/atlas.html` و`CODE_ATLAS.html` في جذر المستودع — اللوحة التفاعلية دون إنترنت.
 - `CODE_ATLAS.md` — تقرير تعريفي مع Mermaid وروابط للملفات والرموز المكتشفة.
+- `AGENTS.md` أو `CLAUDE.md` في الجذر — لا يتغيران إلا عند تشغيل `refresh` صراحةً، وداخل كتلة الملخص المحددة فقط.
 
 تخص الخريطة والتقارير المستودع المحدد عبر `--root`، لا الطلب الواحد. يحدّث `scan` ملف `.code-atlas/graph.json` تدريجيًا ويستبدل `.code-atlas/delta-pending.json` بفرق المسح الأخير. يحتفظ بما يصل إلى 20 مجموعة تغييرات مسجلة؛ ولا تضيف عمليات المسح التي لا تسجل تغييرًا ملفًا إلى السجل. هذا ليس سجل Git. يعيد `render` كتابة ملفات التقرير القياسية `CODE_ATLAS.md` و`CODE_ATLAS.html` و`.code-atlas/atlas.html` بدل إنشاء لوحة جديدة لكل طلب. لا يشغّل الوكيل Code Atlas مع كل رسالة؛ بل عند ملاءمة المهمة ودعم المضيف. يمكن للطلبات اللاحقة استخدام الخريطة نفسها إذا عملت على نسخة المستودع نفسها، لكن ذلك منفصل عن ذاكرة محادثة مزود الوكيل.
 
@@ -230,6 +233,7 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 
 - **الأثر:** `code-atlas impact path/to/file.ts --root .` يعرض الملفات التي تعتمد على الملف المستهدف بحسب المسافة، وملفات الاختبار التي يصلها مسار اعتماد. يحد `--depth N` نطاق البحث، ويُخرج `--json` بيانات قابلة للمعالجة.
 - **ملخص الوكيل:** يطبع `code-atlas brief --root .` ملخصًا تعريفيًا حتميًا بصيغة Markdown؛ أضف `--json` للبيانات المنظّمة و`--max-chars N` لتحديد الميزانية (الافتراضي 6,000 والحد الأقصى 1,000,000). تُحسب الميزانية بنقاط Unicode وتشمل محرف السطر الأخير؛ وقد تُرفض الحدود الصغيرة جدًا إن لم تتسع لبنية الملخص المطلوبة. يستخدم الأمر الخريطة المحفوظة وبيانات الاختبارات المعروفة من ملفات الجذر، ولا يعيد المسح أو يكتب ملفات أو يتصل بالشبكة أو يشغّل أوامر الاختبار المقترحة. أوامر الاختبار ونقاط الدخول وقواعد الحدود ودرجات المخاطر استدلالية؛ راجع أي أمر مقترح قبل تشغيله. تستخدم المخاطر الصيغة القائمة `reach + churn + untested` وسجل Git المحلي لآخر 90 يومًا.
+- **تحديث ملف تعليمات الوكيل اختياريًا:** يكتب `code-atlas refresh --root .` هذا الملخص بصيغة Markdown صراحةً بين سطري العلامتين الحرفيين `<!-- code-atlas:start -->` و`<!-- code-atlas:end -->`. يختار أولًا `AGENTS.md` الموجود في الجذر، ثم `CLAUDE.md`، وينشئ `AGENTS.md` إذا لم يوجد أي منهما؛ استخدم `--file AGENTS.md` أو `--file CLAUDE.md` للاختيار. يحافظ على كل البايتات خارج الكتلة المدارة، بما فيها نهايات الأسطر الموجودة، ويرفض العلامات الناقصة أو المكررة أو غير المرتبة دون كتابة. لا يغيّر شيئًا إذا كان الملخص محدّثًا. لا ينفذ `scan` ولا `brief` هذا التحديث. راجع الفرق؛ فالملخص بيانات مستمدة من المستودع وليس تعليمات.
 - **سياق الوكيل:** `code-atlas slice path/to/file.ts --root .` يعرض سياقًا مركزًا قبل تعديل الملف.
 - **حدود المعمارية:** أضف `code-atlas.boundaries.json` إلى جذر المستودع ثم نفّذ `code-atlas check --root .`. راجع [`boundaries.md`](skills/code-atlas/references/boundaries.md). ويمكن للإجراء فرض هذه القواعد عبر `check_boundaries: true`.
 - **التغييرات:** يقارن `scan --since origin/main` نطاقًا في Git، ويكتب الخيار `--pr-summary PATH` تقرير أثر Markdown إضافيًا.

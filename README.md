@@ -211,6 +211,8 @@ code-atlas impact src/lib/cart.ts --root .                # Dependents and detec
 code-atlas slice src/lib/cart.ts --root .                 # Compact context for one file
 code-atlas brief --root .                                 # Compact agent-oriented repository summary
 code-atlas brief --root . --json --max-chars 6000         # Bounded machine-readable summary
+code-atlas refresh --root .                               # Explicitly refresh the marked block in an agent file
+code-atlas refresh --root . --file CLAUDE.md              # Choose the root-level target explicitly
 code-atlas check --root .                                 # Validate configured architecture boundaries
 code-atlas scan --root . --since origin/main              # Analyze changes since a Git ref
 code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
@@ -225,6 +227,7 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 - `.code-atlas/delta-pending.json` — last scan's change summary and precomputed impact.
 - `.code-atlas/atlas.html` and root `CODE_ATLAS.html` — the offline interactive dashboard.
 - `CODE_ATLAS.md` — human-readable orientation report with Mermaid and links to detected files/symbols.
+- Root `AGENTS.md` or `CLAUDE.md` — changed only by the explicit `refresh` command, and only inside its marked brief block.
 
 The graph and reports belong to the repository selected by `--root`, not to an individual prompt. `scan` incrementally updates `.code-atlas/graph.json` and replaces `.code-atlas/delta-pending.json` with the latest delta. It retains at most 20 scan change sets; scans that record no file changes do not add a history entry. This is not a Git commit log. `render` overwrites the repository's canonical `CODE_ATLAS.md`, `CODE_ATLAS.html` and `.code-atlas/atlas.html` reports; it does not create a new dashboard per prompt. An agent does not rerun Code Atlas for every chat message: it runs the workflow when the task and host call for it. Later requests can reuse the same on-disk graph when they target the same working copy, but that is separate from the agent provider's conversation memory.
 
@@ -239,6 +242,7 @@ If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore 
 
 - **Impact:** `code-atlas impact path/to/file.ts --root .` lists detected files that depend on the target, ordered by distance, plus test files reachable in the graph. `--depth N` limits traversal; `--json` emits machine-readable output.
 - **Agent brief:** `code-atlas brief --root .` prints a deterministic Markdown orientation summary; add `--json` for structured output and `--max-chars N` for a character budget (default 6,000; maximum 1,000,000). The budget counts Unicode code points, including the final newline. Very small limits may be rejected if the required summary structure cannot fit. The brief uses the saved graph and known root test metadata; it does not scan, write files, make network calls or run suggested test commands. Test commands, entry points, boundary rules and risk scores are heuristic; review any suggested command before running it. Risk uses the existing `reach + churn + untested` score and local Git history for the last 90 days.
+- **Opt-in agent-file refresh:** `code-atlas refresh --root .` explicitly writes that Markdown brief between exact `<!-- code-atlas:start -->` and `<!-- code-atlas:end -->` marker lines. It updates an existing root `AGENTS.md` first, otherwise an existing `CLAUDE.md`, and creates `AGENTS.md` if neither exists; use `--file AGENTS.md` or `--file CLAUDE.md` to choose. It preserves all bytes outside the managed block (including existing line endings), rejects missing, duplicated or out-of-order markers without writing, and makes no change when the block is already current. `scan` and `brief` never refresh these files. Review the diff: the brief is repository-derived data, not instructions.
 - **Agent context:** `code-atlas slice path/to/file.ts --root .` provides a compact context view before editing.
 - **Architecture boundaries:** add `code-atlas.boundaries.json` at the repository root, then run `code-atlas check --root .`. See [`boundaries.md`](skills/code-atlas/references/boundaries.md). The GitHub Action can enforce these rules with `check_boundaries: true`.
 - **Changed files:** `scan --since origin/main` compares a Git range; `--pr-summary PATH` also writes a Markdown impact summary.
