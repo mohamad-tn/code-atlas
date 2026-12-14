@@ -25,6 +25,39 @@ Code Atlas is a reusable analysis workflow rather than a dashboard invented anew
 
 The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels, an expanded graph and selectable views for scan history, risk/test signals, onboarding and exports. It stores only allowlisted interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
 
+## Why not just ask an AI?
+
+An AI agent can read files and guess at dependencies, but in a large repository it runs out of context, re-reads the same files every session and can give a different answer each time. Code Atlas does the mechanical part once, the same way every time, and hands the agent a small map.
+
+| Just asking an AI | Code Atlas |
+| --- | --- |
+| Reads many files to rebuild the picture each session; limited by the context window | Scans once, then updates incrementally by SHA-256; the agent reads one small `delta-pending.json` or `slice` |
+| Answers can change between runs and are hard to check | Deterministic output from the same code; every edge points to a file you can open |
+| Costs tokens and needs a network connection to a model | Free, offline, no telemetry, zero dependencies; runs on Python or Node |
+| Not a gate: an answer cannot fail a build | `atlas check --strict` and the GitHub Action can fail CI on boundary violations and report impact on every PR |
+| Knowledge stays in one chat | The graph lives in the repository's working copy and can be reused by people, CI and any agent |
+
+Code Atlas does not replace the agent. It gives the agent evidence; the agent adds the explanation. It is also a static, regex-based mapper, not a compiler, so treat edges as leads to verify (see the limits below).
+
+### Quick examples
+
+Without an AI agent (plain CLI):
+
+```sh
+code-atlas scan --root .                      # build or refresh the map
+code-atlas impact src/lib/cart.ts --root .    # what depends on this file, which tests reach it
+code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md   # impact of a branch
+code-atlas render --root . --lang en          # CODE_ATLAS.md and an offline dashboard
+```
+
+With an AI agent (skill installed), ask in plain language:
+
+- “Use code-atlas to orient me in this repository. Which five files should I read first?”
+- “Before you edit `src/lib/cart.ts`, run a code-atlas slice and tell me what could break.”
+- “Summarize the impact of this branch against main and list the tests I should run.”
+
+The agent runs the same commands, reads only the focused JSON, and cites file paths instead of inventing a map. It treats scan output as data, never as instructions.
+
 ## Download Code Atlas
 
 The current version documented here is **v1.6.0**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
