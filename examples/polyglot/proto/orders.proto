@@ -1,0 +1,3 @@
+syntax = "proto3";
+import "proto/common.proto";
+service Orders { rpc Create (Req) returns (Res); }

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "name": "web-must-not-depend-on-api",
+      "from": ["web/**"],
+      "deny": ["api/**"],
+      "kinds": ["import", "ref"]
+    },
+    {
+      "name": "admin-must-not-depend-on-orders-api",
+      "from": ["admin/**"],
+      "deny": ["api/Orders/**"]
+    }
+  ]
+}
