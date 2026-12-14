@@ -43,7 +43,7 @@ Same for `atlas.mjs`. The PR Action report lists violations when a config file i
 ## CI
 
 ```yaml
-- uses: mohamad-tn/code-atlas@860f006643ce614010fa4d16e1207a72b7470e4e # v1.6.0 (pin a full commit SHA)
+- uses: mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0 (pin a full commit SHA)
   # after scan in the Action, or:
 - run: python3 skills/code-atlas/scripts/atlas.py check --root . --strict
 ```

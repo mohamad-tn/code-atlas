@@ -29,7 +29,7 @@ Without an agent, run the CLI directly using the commands below. With an agent, 
 
 The Windows launchers choose Node.js 18+ if available, otherwise Python 3.10+ (`py -3` before `python`); they skip unsupported versions. Do not tell the user that an unsupported Node/Python version will work. If PowerShell blocks the script, suggest a one-off process with `-ExecutionPolicy Bypass`; do not change the machine-wide policy.
 
-The CLI can also be installed globally from GitHub, pinned to the immutable commit of a release: `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#860f006643ce614010fa4d16e1207a72b7470e4e` (v1.6.0; requires Node.js 18+, npm, Git and internet access). Prefer a full commit SHA over a tag, because tags can be moved. Release ZIPs ship with `SHA256SUMS`; verify them before use. This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
+The CLI can also be installed globally from GitHub, pinned to the immutable commit of a release: `npm install --global git+https://github.com/mohamad-tn/code-atlas.git#053b642a449723f32caf53e75dc9ee49e4b115aa` (v1.7.0; requires Node.js 18+, npm, Git and internet access). Prefer a full commit SHA over a tag, because tags can be moved. Release ZIPs ship with `SHA256SUMS`; verify them before use. This repository is not published to the npm registry. For installation destinations, pinned skill downloads, and full OS instructions, see the repository README.
 
 ## Language and audience
 
@@ -47,7 +47,7 @@ Use complete script paths—not bare `atlas.py`—unless the `code-atlas` CLI is
 | Compact context before editing | `python3 "$SKILL_DIR/scripts/atlas.py" slice path/to/file --root .` |
 | Human report and offline dashboard | `python3 "$SKILL_DIR/scripts/atlas.py" render --root . --lang en` |
 | Check architecture boundaries | `python3 "$SKILL_DIR/scripts/atlas.py" check --root .` |
-| GitHub PR impact workflow | `uses: mohamad-tn/code-atlas@860f006643ce614010fa4d16e1207a72b7470e4e # v1.6.0` (pin a full commit SHA) with full-history checkout; use the complete template in `references/ci-pr-workflow.yml` |
+| GitHub PR impact workflow | `uses: mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0` (pin a full commit SHA) with full-history checkout; use the complete template in `references/ci-pr-workflow.yml` |
 
 The same CLI commands are available via `node "$SKILL_DIR/scripts/atlas.mjs" …` or the Windows launchers above. Use `--help` for options. The `--since` command requires Git, a Git repository, and the requested base ref locally; fetch the base branch if needed. With `--root` inside a monorepo, paths are scoped to that directory; changed sibling paths and paths not represented in the graph are reported as unmapped. A basic scan also works outside Git.
 
