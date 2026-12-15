@@ -340,6 +340,16 @@ def git_changed(root, since):
     return {"within": sorted(set(within)), "outside": sorted(set(outside))}
 
 
+def is_documentation_path(relative):
+    if not isinstance(relative, str):
+        return False
+    parts = relative.replace("\\", "/").split("/")
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        return False
+    lowered = [part.lower() for part in parts]
+    return lowered[0] == "docs" or lowered[-1] == "license" or lowered[-1].endswith(".md")
+
+
 def reverse_index(graph):
     rev = {}
     for e in graph["edges"]:
@@ -447,8 +457,10 @@ def cmd_scan(root, args):
     impact_targets = sorted(set(changed_code + deleted_targets))
     imp = impact_of(impact_graph, impact_targets, args.depth)
     risk = risk_of(graph, changed_code, git_churn(root), args.depth)
+    uncertain_paths = [item["path"] for item in unmapped_changes] + deleted_targets
     delta = {"notice": TRUST_NOTICE, "since": args.since or "last-scan", "changed": changed_code, "deleted": deleted_targets,
-             "unmapped_changes": unmapped_changes, "full_suite_recommended": bool(unmapped_changes or deleted_targets),
+             "unmapped_changes": unmapped_changes,
+             "full_suite_recommended": any(not is_documentation_path(p) for p in uncertain_paths),
              "files": {f: public_node(nodes[f]) for f in changed_code}, "impact": imp, "risk": risk}
     write_json(d / "graph.json", graph)
     write_json(d / "delta-pending.json", delta)
