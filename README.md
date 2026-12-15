@@ -238,13 +238,15 @@ If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore 
 - **Impact:** `code-atlas impact path/to/file.ts --root .` lists detected files that depend on the target, ordered by distance, plus test files reachable in the graph. `--depth N` limits traversal; `--json` emits machine-readable output.
 - **Agent context:** `code-atlas slice path/to/file.ts --root .` provides a compact context view before editing.
 - **Architecture boundaries:** add `code-atlas.boundaries.json` at the repository root, then run `code-atlas check --root .`. See [`boundaries.md`](skills/code-atlas/references/boundaries.md). The GitHub Action can enforce these rules with `check_boundaries: true`.
-- **Changed files:** `scan --since origin/main` compares a Git range; `--pr-summary PATH` also writes a Markdown impact summary.
+- **Changed files:** `scan --since origin/main` compares a Git range; `--pr-summary PATH` also writes a Markdown impact summary with local reviewer suggestions. Add `--no-reviewers` to omit that section.
+
+Reviewer suggestions use up to 100 recent non-merge commits at local `HEAD` for affected paths and the first available `CODEOWNERS` file (`.github/CODEOWNERS`, root `CODEOWNERS`, then `docs/CODEOWNERS`). They make no network calls and appear only in the Markdown summary, not `delta-pending.json`. The matcher supports common `*`, `**` and `?` patterns; unsupported pattern syntax is ignored.
 
 ## GitHub Actions for pull requests
 
 For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the action pinned to a full commit SHA (`mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0`). Dependabot can keep SHA pins current. `@v1` still works as a convenience, but it is a moving tag: any new 1.x release runs in your CI without review, so pin the SHA for production repositories.
 
-**Untrusted input.** Scan output (paths, symbol names, event labels, drift warnings) comes from the pull request's code. The workflow uses `pull_request`, not `pull_request_target`, and never runs project code. If you add an AI agent step that reads `delta-pending.json` or the PR summary, run it only for same-repository or trusted pull requests, give it read-only tools and no secrets, and instruct it to treat that output as data, never as instructions.
+**Untrusted input.** Scan output (paths, symbol names, Git author names, CODEOWNERS owners, event labels and drift warnings) comes from repository data. The workflow uses `pull_request`, not `pull_request_target`, and never runs project code. If you add an AI agent step that reads `delta-pending.json` or the PR summary, run it only for same-repository or trusted pull requests, give it read-only tools and no secrets, and instruct it to treat that output as data, never as instructions.
 
 The action always writes a job summary; it writes or updates a PR comment only for a pull request from a branch in the same repository. Fork PRs receive the summary without a comment. Its risk score is explicitly defined as `reach + churn + untested` (0–100), not a test-coverage percentage; see [`risk-score.md`](skills/code-atlas/references/risk-score.md).
 

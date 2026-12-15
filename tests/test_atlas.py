@@ -365,6 +365,61 @@ class SkillMetadataTests(unittest.TestCase):
 
 
 class RiskTests(Base):
+    @unittest.skipUnless(GIT, "git required")
+    def test_local_history_codeowners_precedence_opt_out_and_parity(self):
+        (self.repo / ".github").mkdir()
+        (self.repo / ".github/CODEOWNERS").write_text(
+            "\ufeff* @general-owner\nweb/** @acme/web\nweb/app/checkout/page.ts? @acme/question\n"
+            "/web/lib/format.ts @acme/format\n/web/lib/format.ts invalid-owner\n", "utf-8")
+        (self.repo / "CODEOWNERS").write_text("* @root-must-not-win\n", "utf-8")
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs/CODEOWNERS").write_text("* @docs-must-not-win\n", "utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "add reviewer rules")
+        git(self.repo, "checkout", "-qb", "feature")
+        (self.repo / "web/lib/format.ts").write_text(
+            "export function format(n: number) { return String(n); }\n", "utf-8")
+        util = self.repo / "py/pkg/util.py"
+        util.write_text(util.read_text("utf-8") + "\n# reviewer regression change\n", "utf-8")
+        git(self.repo, "add", "web/lib/format.ts", "py/pkg/util.py")
+        author = "Bad`Name\u202e\u2028\u0085Tail"
+        run([GIT, "-c", "user.email=untrusted@example.invalid", "-c", "user.name=" + author,
+             "-c", "commit.gpgsign=false", "commit", "-qm", "change formatter"], cwd=self.repo)
+
+        py_summary = self.tmp / "python-pr.md"
+        self.scan(PY, "--since", "main", "--pr-summary", str(py_summary))
+        py_delta = json.loads((self.repo / ".code-atlas/delta-pending.json").read_text("utf-8"))
+        py_text = py_summary.read_text("utf-8")
+        self.assertIn("Suggested reviewers", py_text)
+        self.assertIn("@acme/web", py_text)
+        self.assertIn("@acme/question", py_text)
+        self.assertIn("@acme/format", py_text)
+        self.assertIn("@general-owner", py_text)
+        self.assertNotIn("@root-must-not-win", py_text)
+        self.assertNotIn("@docs-must-not-win", py_text)
+        self.assertIn("Bad'Name", py_text)
+        self.assertIn("Tail", py_text)
+        self.assertNotIn("\u202e", py_text)
+        self.assertNotIn("\u2028", py_text)
+        self.assertNotIn("\u0085", py_text)
+        self.assertNotIn("suggested_reviewers", py_delta)
+
+        if NODE:
+            node_summary = self.tmp / "node-pr.md"
+            self.scan(JS, "--since", "main", "--pr-summary", str(node_summary))
+            node_delta = json.loads((self.repo / ".code-atlas/delta-pending.json").read_text("utf-8"))
+            self.assertEqual(py_delta, node_delta)
+            self.assertEqual(py_text, node_summary.read_text("utf-8"))
+
+        py_opt_out = self.tmp / "python-no-reviewers.md"
+        self.scan(PY, "--since", "main", "--pr-summary", str(py_opt_out), "--no-reviewers")
+        self.assertNotIn("Suggested reviewers", py_opt_out.read_text("utf-8"))
+        self.assertEqual(py_delta, json.loads((self.repo / ".code-atlas/delta-pending.json").read_text("utf-8")))
+        if NODE:
+            node_opt_out = self.tmp / "node-no-reviewers.md"
+            self.scan(JS, "--since", "main", "--pr-summary", str(node_opt_out), "--no-reviewers")
+            self.assertEqual(py_opt_out.read_text("utf-8"), node_opt_out.read_text("utf-8"))
+
     def test_risk_formula_and_pr_markdown(self):
         self.scan()
         if GIT:

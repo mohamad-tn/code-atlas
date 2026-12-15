@@ -55,6 +55,10 @@ class NestedGitRootTests(unittest.TestCase):
               "test('consumer', () => result);\n")
         write(repo, "packages/neighbor/src/shared.ts", "export const neighbor = 1;\n")
         write(repo, "package-lock.json", '{"lockfileVersion":3}\n')
+        write(repo, "single", "first version\n")
+        write(repo, ".github/CODEOWNERS",
+              "packages/service/src/** @service-team\npackages/service/src/shared.ts @service-owner\n"
+              "single/** @directory-contents-owner\n")
         git(repo, "init", "-q", "-b", "main")
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "baseline")
@@ -73,6 +77,7 @@ class NestedGitRootTests(unittest.TestCase):
         write(repo, "packages/service/package.json", '{"name":"service","version":"2"}\n')
         write(repo, "packages/neighbor/src/shared.ts", "export const neighbor = 2;\n")
         write(repo, "package-lock.json", '{"lockfileVersion":3,"changed":true}\n')
+        write(repo, "single", "second version\n")
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "change nested, sibling, manifest and deletion")
 
@@ -92,6 +97,11 @@ class NestedGitRootTests(unittest.TestCase):
         self.assertIn("package.json", summary)
         self.assertIn("packages/neighbor/src/shared.ts", summary)
         self.assertIn("package-lock.json", summary)
+        self.assertIn("single", summary)
+        self.assertNotIn("@directory-contents-owner", summary)
+        self.assertIn("@service-team", summary)
+        self.assertIn("@service-owner", summary)
+        self.assertIn("Code Atlas test", summary)
 
     def test_nested_root_unmapped_paths_and_deleted_edges(self):
         with tempfile.TemporaryDirectory() as directory:

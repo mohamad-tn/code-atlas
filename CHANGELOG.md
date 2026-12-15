@@ -2,6 +2,11 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Add local Git-history and CODEOWNERS reviewer suggestions to PR summaries in Python and Node; `--no-reviewers` opts out, and no network calls are made.
+
 ## [1.7.0] - 2026-12-14
 
 ### Fixed
