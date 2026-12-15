@@ -278,6 +278,14 @@ function gitChanged(root, since) {
   return { within: uniqSorted(within), outside: uniqSorted(outside) };
 }
 
+function isDocumentationPath(relative) {
+  if (typeof relative !== 'string') return false;
+  const parts = relative.replaceAll('\\', '/').split('/');
+  if (!parts.length || parts.some(part => ['', '.', '..'].includes(part))) return false;
+  const lowered = parts.map(part => part.toLowerCase()), last = lowered[lowered.length - 1];
+  return lowered[0] === 'docs' || last === 'license' || last.endsWith('.md');
+}
+
 function reverseIndex(graph) { const rev = Object.create(null); for (const e of graph.edges) (rev[e.to] ||= []).push(e); return rev; }
 
 function impactedOfOne(rev, t, depth) {
@@ -388,8 +396,9 @@ function cmdScan(root, a) {
   const impactEdges = [...graph.edges, ...oldEdges.filter(e => deletedTargets.includes(e.to) && Object.hasOwn(nodes, e.from))];
   const impactGraph = { files: nodes, edges: impactEdges };
   const impactTargets = uniqSorted([...changedCode, ...deletedTargets]);
+  const uncertainPaths = [...unmappedChanges.map(item => item.path), ...deletedTargets];
   const delta = { notice: TRUST_NOTICE, since: a.since || 'last-scan', changed: changedCode, deleted: deletedTargets,
-    unmapped_changes: unmappedChanges, full_suite_recommended: Boolean(unmappedChanges.length || deletedTargets.length),
+    unmapped_changes: unmappedChanges, full_suite_recommended: uncertainPaths.some(p => !isDocumentationPath(p)),
     files: Object.fromEntries(changedCode.map(f => [f, publicNode(nodes[f])])), impact: impactOf(impactGraph, impactTargets, a.depth), risk: riskOf(graph, changedCode, gitChurn(root), a.depth) };
   writeJson(path.join(d, 'graph.json'), graph);
   writeJson(path.join(d, 'delta-pending.json'), delta);

@@ -272,7 +272,7 @@ Inside Git, file selection uses tracked files plus unignored untracked files and
 
 When `scan --since` runs with `--root` inside a monorepo, Git paths are scoped to that nested directory before they are matched to graph files. Changes outside the scan root are listed as `outside-scan-root`; changed paths inside it that are not in the graph are listed as `not-indexed`. This includes manifests and other unsupported file types. Deleted indexed files remain impact targets for the current delta, using their previous dependency edges to find surviving dependents.
 
-If `.code-atlas/delta-pending.json` sets `full_suite_recommended` to `true`, the detected test list may be incomplete. Review `unmapped_changes` and `deleted`, then run the full relevant test suite before narrowing CI. This guard is deliberately conservative; it does not claim test coverage or prove that a selected subset passes. The evidence behind this change is summarized in [COMMUNITY_RESEARCH.md](COMMUNITY_RESEARCH.md).
+If `.code-atlas/delta-pending.json` sets `full_suite_recommended` to `true`, deleted indexed paths or unmapped non-documentation paths may make the detected test list incomplete. Changes limited to Markdown files (`*.md`), root `docs/**`, and `LICENSE` do not set the flag by themselves. Manifests and unindexed source files still do. Review `unmapped_changes` and `deleted`, then run the full relevant test suite before narrowing CI. This guard is a validation recommendation, not a coverage result. The evidence behind this change is summarized in [COMMUNITY_RESEARCH.md](COMMUNITY_RESEARCH.md).
 
 ## Privacy and security
 

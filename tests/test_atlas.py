@@ -234,6 +234,66 @@ class ScanTests(Base):
         self.assertIn("`web/tests/cart.test.ts`", text)
 
 
+@unittest.skipUnless(GIT, "git required")
+class FullSuiteRecommendationTests(Base):
+    def start_feature(self, changes):
+        self.scan()
+        git(self.repo, "checkout", "-qb", "feature")
+        for relative, content in changes.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, "utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "item 5 test changes")
+
+    def scan_with_all_runtimes(self, label):
+        results = {}
+        tools = [("python", PY)] + ([("node", JS)] if NODE else [])
+        for name, tool in tools:
+            summary = self.tmp / f"{label}-{name}.md"
+            self.scan(tool, "--since", "main", "--pr-summary", str(summary))
+            delta = json.loads((self.repo / ".code-atlas/delta-pending.json").read_text("utf-8"))
+            results[name] = (delta, summary.read_text("utf-8"))
+        if NODE:
+            self.assertEqual(results["python"], results["node"])
+        return results
+
+    def test_docs_only_changes_do_not_recommend_full_suite(self):
+        self.start_feature({
+            "README.changed.md": "# Updated guidance\n",
+            "docs/guide.html": "<h1>Guide</h1>\n",
+            "LICENSE": "Sample license text\n",
+        })
+        results = self.scan_with_all_runtimes("docs-only")
+        expected_paths = {"README.changed.md", "docs/guide.html", "LICENSE"}
+        for delta, summary in results.values():
+            self.assertFalse(delta["full_suite_recommended"])
+            self.assertEqual({item["path"] for item in delta["unmapped_changes"]}, expected_paths)
+            self.assertNotIn("Broader validation recommended", summary)
+
+    def test_docs_plus_manifest_still_recommend_full_suite(self):
+        self.start_feature({
+            "docs/guide.md": "# Updated guidance\n",
+            "config/package.json": '{"name":"sample"}\n',
+        })
+        results = self.scan_with_all_runtimes("docs-and-manifest")
+        for delta, summary in results.values():
+            self.assertTrue(delta["full_suite_recommended"])
+            self.assertIn("config/package.json", {item["path"] for item in delta["unmapped_changes"]})
+            self.assertIn("Broader validation recommended", summary)
+
+    def test_docs_plus_unindexed_source_still_recommend_full_suite(self):
+        self.start_feature({
+            "docs/guide.md": "# Updated guidance\n",
+            "legacy/OldType.java": "class OldType {}\n",
+        })
+        results = self.scan_with_all_runtimes("docs-and-source")
+        for delta, summary in results.values():
+            self.assertTrue(delta["full_suite_recommended"])
+            self.assertIn("legacy/OldType.java", {item["path"] for item in delta["unmapped_changes"]})
+            self.assertIn("Broader validation recommended", summary)
+
+
 class RenderTests(Base):
     def test_render_en_ar_and_safe_embedding(self):
         self.scan()

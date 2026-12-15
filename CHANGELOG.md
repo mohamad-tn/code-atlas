@@ -2,6 +2,12 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Improved
+- Avoid recommending the full suite for documentation-only deltas (`*.md`, root `docs/**`, `LICENSE`) while keeping the recommendation for manifests and unindexed source files.
+- Documented the refined recommendation in the Python and Node scanners, both READMEs, the skill and the output schema.
+
 ## [1.7.0] - 2026-12-14
 
 ### Fixed
