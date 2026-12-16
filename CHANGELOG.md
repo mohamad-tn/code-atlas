@@ -2,6 +2,12 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Resolve imports between uniquely named npm, Yarn and pnpm workspace packages using `package.json` exports, standard root entry fields and indexed package subpaths; preserve tsconfig alias precedence and Python/Node parity.
+- Document workspace resolution formats and static-analysis limitations in both READMEs, the skill and references.
+
 ## [1.7.0] - 2026-12-14
 
 ### Fixed

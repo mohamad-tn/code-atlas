@@ -1,0 +1,10 @@
+{
+  "name": "@atlas/ui",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./button": "./src/button.ts",
+    "./components/*": "./src/components/*.ts",
+    "./private": null
+  }
+}

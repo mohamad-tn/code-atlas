@@ -5,11 +5,12 @@ Code Atlas reads files with these extensions: `.py`; `.ts`, `.tsx`, `.mts`, `.ct
 and files ignored by Git. Other languages are not parsed.
 
 The scanner uses deterministic text patterns. It does not invoke language compilers, package managers, framework
-runtime inspection, or language servers. Graph edges are useful navigation hints, not a complete call graph.
+runtime inspection, or language servers. Export condition objects use a fixed static priority, not runtime
+environment evaluation. Graph edges are useful navigation hints, not a complete call graph.
 
 | Files | What creates graph edges | Main limits |
 | --- | --- | --- |
-| JavaScript and TypeScript | Relative `import`, `require()` and literal dynamic `import()` targets. Resolves common file extensions and `index` files. Reads `paths` from the first root `tsconfig.json` or `jsconfig.json` found and uses its first target. | Does not resolve package names, npm workspaces, `package.json` exports, nested configs, `extends`, computed imports, or runtime aliases. |
+| JavaScript and TypeScript | Relative `import`, `require()` and literal dynamic `import()` targets. Resolves common file extensions and `index` files. Reads `paths` from the first root `tsconfig.json` or `jsconfig.json` found and uses its first target. Also resolves unique package names declared in npm/Yarn `workspaces` or a simple pnpm `packages:` list. Static `package.json` `exports` root, exact and single-wildcard subpaths are followed to indexed JS/TS files. Without `exports`, root `source`, `module`, `main`, `types` and `typings` entries are tried, then `index`; direct subpaths are also mapped. Tsconfig aliases take precedence. | Does not parse general YAML, follow symlinked packages, guess among duplicate package names, evaluate runtime conditions or resolve nested configs, `extends`, computed imports, or runtime aliases. |
 | Python | Textual `import` and `from` statements. Maps relative module paths and tries `.py` or `__init__.py` under the repository root and `src/`. | Does not model `sys.path`, installed packages, namespace packages, dynamic imports, or framework routing. |
 | C# | Finds declared class/interface/record/struct/enum names. A file is linked to another file when a token matches a declared type name. | Name matching is not namespace or compiler resolution and can produce false positives or miss aliases and generated types. |
 | Go | Links imports inside the root `go.mod` module to Go source files in the matching directory. | Does not resolve external modules, build tags, generated packages, or type-level interface relationships. |

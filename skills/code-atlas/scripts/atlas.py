@@ -239,8 +239,190 @@ def resolve_js(base, files):
     return next((c for c in cands if c in files), None)
 
 
+MAX_PACKAGE_JSON_BYTES = 262_144
+MAX_WORKSPACE_PATTERNS = 256
+MAX_WORKSPACE_PACKAGES = 1000
+
+
+def read_package_json(path):
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_PACKAGE_JSON_BYTES:
+            return None
+        data = json.loads(path.read_text("utf-8").lstrip("\ufeff"))
+        return data if isinstance(data, dict) else None
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
+def workspace_patterns(root):
+    raw = []
+    manifest = read_package_json(root / "package.json")
+    if manifest:
+        workspaces = manifest.get("workspaces")
+        if isinstance(workspaces, dict):
+            workspaces = workspaces.get("packages")
+        if isinstance(workspaces, list):
+            raw.extend(workspaces)
+    pnpm = root / "pnpm-workspace.yaml"
+    try:
+        if not pnpm.is_symlink() and pnpm.is_file() and pnpm.stat().st_size <= MAX_PACKAGE_JSON_BYTES:
+            in_packages = False
+            for line in pnpm.read_text("utf-8").lstrip("\ufeff").splitlines():
+                if not in_packages:
+                    if re.match(r"^packages\s*:\s*(?:#.*)?$", line):
+                        in_packages = True
+                    continue
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                if not line[0].isspace():
+                    break
+                match = re.match(r"^\s*-\s*(.*?)\s*$", line)
+                if match:
+                    value = match.group(1)
+                    if value.startswith(("'", '"')):
+                        quote = value[0]
+                        closing = value.find(quote, 1)
+                        trailing = value[closing + 1:].strip() if closing > 0 else value
+                        if closing > 0 and (not trailing or trailing.startswith("#")):
+                            value = value[1:closing]
+                        else:
+                            value = value.split("#", 1)[0].strip()
+                    else:
+                        value = value.split("#", 1)[0].strip()
+                    raw.append(value)
+    except (OSError, UnicodeError):
+        pass
+    positive, negative = [], []
+    for value in raw[:MAX_WORKSPACE_PATTERNS]:
+        if not isinstance(value, str) or len(value) > 512:
+            continue
+        is_negative = value.startswith("!")
+        pattern = value[1:] if is_negative else value
+        pattern = pattern.replace("\\", "/")
+        if pattern.startswith("/") or re.match(r"^[A-Za-z]:/", pattern):
+            continue
+        if pattern.startswith("./"):
+            pattern = pattern[2:]
+        pattern = pattern.strip("/")
+        if not pattern or pattern in (".", "..") or ".." in pattern.split("/"):
+            continue
+        (negative if is_negative else positive).append(pattern)
+    return (sorted(set(positive)), sorted(set(negative)))
+
+
+def valid_package_name(name):
+    if not isinstance(name, str) or len(name) > 214 or any(ord(c) < 32 or c.isspace() for c in name):
+        return False
+    parts = name[1:].split("/") if name.startswith("@") else name.split("/")
+    if len(parts) != (2 if name.startswith("@") else 1):
+        return False
+    return all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,100}", part) and part not in (".", "..")
+               for part in parts)
+
+
+def workspace_packages(root, files):
+    positive, negative = workspace_patterns(root)
+    if not positive:
+        return {}
+
+    def matches(patterns, rel):
+        return any(glob_to_re(pattern).fullmatch(rel) for pattern in patterns)
+
+    candidates = set()
+    for rel, node in sorted(files.items()):
+        if node.get("lang") not in ("js", "ts"):
+            continue
+        parts = rel.split("/")[:-1]
+        for depth in range(1, len(parts) + 1):
+            directory = "/".join(parts[:depth])
+            if matches(positive, directory) and not matches(negative, directory):
+                candidates.add(directory)
+                if len(candidates) >= MAX_WORKSPACE_PACKAGES:
+                    break
+        if len(candidates) >= MAX_WORKSPACE_PACKAGES:
+            break
+
+    found = {}
+    for directory in sorted(candidates):
+        package_dir = root
+        safe = True
+        for part in directory.split("/"):
+            package_dir = package_dir / part
+            if package_dir.is_symlink():
+                safe = False
+                break
+        if not safe or not package_dir.is_dir():
+            continue
+        manifest = read_package_json(package_dir / "package.json")
+        name = manifest.get("name") if manifest else None
+        if valid_package_name(name):
+            found.setdefault(name, []).append({"root": directory, "manifest": manifest})
+    return {name: packages[0] for name, packages in found.items() if len(packages) == 1}
+
+
+def export_targets(value, wildcard="", depth=0):
+    if depth > 12:
+        return []
+    if isinstance(value, str):
+        return [value.replace("*", wildcard)] if len(value) <= 4096 else []
+    if isinstance(value, list):
+        return [target for item in value[:64] for target in export_targets(item, wildcard, depth + 1)][:128]
+    if isinstance(value, dict) and not any(key.startswith(".") for key in value):
+        priority = ("import", "node", "default", "require", "types", "browser", "development", "production")
+        keys = [key for key in priority if key in value] + sorted(key for key in value if key not in priority)
+        return [target for key in keys[:64] for target in export_targets(value[key], wildcard, depth + 1)][:128]
+    return []
+
+
+def package_export_targets(exports, subpath):
+    if isinstance(exports, dict) and any(key.startswith(".") for key in exports):
+        if subpath in exports:
+            return export_targets(exports[subpath])
+        patterns = [key for key in exports if key.count("*") == 1]
+        for key in sorted(patterns, key=lambda item: (-len(item.replace("*", "")), item)):
+            prefix, suffix = key.split("*", 1)
+            if subpath.startswith(prefix) and subpath.endswith(suffix) and len(subpath) >= len(prefix) + len(suffix):
+                wildcard = subpath[len(prefix):len(subpath) - len(suffix) if suffix else None]
+                return export_targets(exports[key], wildcard)
+        return []
+    return export_targets(exports) if subpath == "." else []
+
+
+def resolve_workspace_import(imp, packages, files):
+    matches = [name for name in packages if imp == name or imp.startswith(name + "/")]
+    if not matches:
+        return None
+    name = max(matches, key=lambda item: (len(item), item))
+    package = packages[name]
+    subpath = "." if imp == name else "./" + imp[len(name) + 1:]
+    manifest = package["manifest"]
+    if "exports" in manifest:
+        targets = package_export_targets(manifest.get("exports"), subpath)
+    elif subpath != ".":
+        targets = [subpath]
+    else:
+        targets = []
+        for key in ("source", "module", "main", "types", "typings"):
+            entry = manifest.get(key)
+            if (isinstance(entry, str) and entry and len(entry) <= 4096 and not entry.startswith("/")
+                    and not re.match(r"^[A-Za-z]:/", entry)):
+                targets.append(entry if entry.startswith("./") else "./" + entry)
+        targets.append("./index")
+    for target in targets[:128]:
+        if not isinstance(target, str) or not target.startswith("./") or len(target) > 4096:
+            continue
+        resolved = norm(package["root"] + "/" + target[2:])
+        if resolved is None or (resolved != package["root"] and not resolved.startswith(package["root"] + "/")):
+            continue
+        result = resolve_js(resolved, files)
+        if result:
+            return result
+    return None
+
+
 def build_edges(files, nodes, root):
     aliases = load_aliases(root)
+    packages = workspace_packages(root, nodes)
     gomod = go_module(root)
     go_dirs = {}
     for rel, n in nodes.items():
@@ -261,10 +443,18 @@ def build_edges(files, nodes, root):
                 if imp.startswith("."):
                     targets = [resolve_js(norm(d + "/" + imp), files)]
                 else:
+                    alias_matched = False
                     for prefix, tgt in aliases:
                         if imp.startswith(prefix) and prefix:
-                            targets = [resolve_js(norm(tgt + imp[len(prefix):]), files)]
+                            alias_matched = True
+                            resolved = resolve_js(norm(tgt + imp[len(prefix):]), files)
+                            if resolved:
+                                targets = [resolved]
                             break
+                    if not alias_matched:
+                        resolved = resolve_workspace_import(imp, packages, files)
+                        if resolved:
+                            targets = [resolved]
             elif lang == "python":
                 if imp.startswith("."):
                     dots = len(imp) - len(imp.lstrip("."))

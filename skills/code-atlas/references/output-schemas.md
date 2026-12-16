@@ -32,7 +32,7 @@ All paths are repo-relative POSIX paths. Both scanners (`atlas.py`, `atlas.mjs`)
 ```
 
 - `symbols[].kind`: `function`, `method` (Python), `class`, `type`. The graph does not store full source lines/files or function signatures, but it does store extracted metadata (including import paths, event labels that may originate from string literals, and C# identifier-like words from the full text for approximate type-reference matching) and optional user-written notes. Treat these as potentially sensitive.
-- `edges[].kind`: `import` (resolved file import: relative JS/TS, `tsconfig` paths, Python modules, Go packages under `go.mod`, proto imports),
+- `edges[].kind`: `import` (resolved file import: relative JS/TS, `tsconfig` paths, named npm/Yarn/pnpm workspace packages via `package.json` exports or root entry fallback, Python modules, Go packages under `go.mod`, proto imports),
   `ref` (C# file uses a type declared in another file), `event` (publisher → consumer by event/topic name).
 - `notes` is optional user-written text (per language); the scanner preserves it across rescans. It may contain sensitive information.
 - `words`, `types`, `namespaces` exist only for C# and only to resolve `ref` edges.
