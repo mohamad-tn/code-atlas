@@ -91,9 +91,11 @@ Local scanning and rendering make no network calls or telemetry and never execut
 
 ## Supported analysis and honest limits
 
-Scanned extensions: `.py`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.cs`, `.go`, `.proto` (each file up to 1 MB). Detected relations include JS/TS imports and root `tsconfig.json`/`jsconfig.json` path aliases, local Python imports, Go packages in a root `go.mod`, Protobuf imports, C# type-name references, and text-pattern event publisher/consumer links.
+Scanned extensions: `.py`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.cs`, `.go`, `.proto` (each file up to 1 MB). Detected relations include JS/TS imports, root `tsconfig.json`/`jsconfig.json` path aliases, uniquely named npm/Yarn/pnpm workspace packages resolved through static `package.json` exports, local Python imports, Go packages in a root `go.mod`, Protobuf imports, C# type-name references, and text-pattern event publisher/consumer links.
 
-Framework labels for Next.js, Angular, React, Node servers, ASP.NET and ABP are per-file heuristics, not semantic project analysis. This is not a compiler, language server, runtime tracer or coverage tool. Dynamic imports, string-based DI, reflection, generated code, nested path configs, workspace package resolution and other patterns may be missed. Java, Rust, Ruby and unlisted languages are not parsed. See `references/framework-adapters.md` for exact rules.
+Workspace discovery reads npm/Yarn `workspaces` and simple `packages:` lists in `pnpm-workspace.yaml`. Export root, exact and wildcard subpaths are mapped to indexed JS/TS files; condition objects use a fixed static preference, not runtime environment evaluation. When `exports` is absent, root `source`, `module`, `main`, `types` and `typings` entries are tried before `index`, and direct package subpaths are supported. Tsconfig aliases take precedence. Duplicate package names and symlinked packages are ignored. The pnpm parser is intentionally not a general YAML parser.
+
+Framework labels for Next.js, Angular, React, Node servers, ASP.NET and ABP are per-file heuristics, not semantic project analysis. This is not a compiler, language server, runtime tracer or coverage tool. Dynamic imports, string-based DI, reflection, generated code, nested path configs, arbitrary pnpm YAML, and other workspace package patterns may be missed. Java, Rust, Ruby and unlisted languages are not parsed. See `references/framework-adapters.md` for exact rules.
 
 ## References
 

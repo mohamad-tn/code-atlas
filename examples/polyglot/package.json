@@ -1,0 +1,5 @@
+{
+  "name": "code-atlas-polyglot-fixture",
+  "private": true,
+  "workspaces": ["packages/*", "!packages/excluded"]
+}

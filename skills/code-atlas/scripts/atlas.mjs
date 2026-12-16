@@ -202,8 +202,154 @@ function resolveJs(base, files) {
   return cands.find(c => Object.hasOwn(files, c)) || null;
 }
 
+const MAX_PACKAGE_JSON_BYTES = 262144, MAX_WORKSPACE_PATTERNS = 256, MAX_WORKSPACE_PACKAGES = 1000;
+
+function readPackageJson(file) {
+  try {
+    const st = fs.lstatSync(file);
+    if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_PACKAGE_JSON_BYTES) return null;
+    const data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  } catch { return null; }
+}
+
+function workspacePatterns(root) {
+  const raw = [], manifest = readPackageJson(path.join(root, 'package.json'));
+  if (manifest) {
+    let workspaces = manifest.workspaces;
+    if (workspaces && !Array.isArray(workspaces) && typeof workspaces === 'object') workspaces = workspaces.packages;
+    if (Array.isArray(workspaces)) raw.push(...workspaces);
+  }
+  const pnpm = path.join(root, 'pnpm-workspace.yaml');
+  try {
+    const st = fs.lstatSync(pnpm);
+    if (!st.isSymbolicLink() && st.isFile() && st.size <= MAX_PACKAGE_JSON_BYTES) {
+      let inPackages = false;
+      for (const line of fs.readFileSync(pnpm, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+        if (!inPackages) { if (/^packages\s*:\s*(?:#.*)?$/.test(line)) inPackages = true; continue; }
+        if (!line.trim() || line.trimStart().startsWith('#')) continue;
+        if (!/^\s/.test(line)) break;
+        const match = /^\s*-\s*(.*?)\s*$/.exec(line);
+        if (match) {
+          let value = match[1];
+          if (value.startsWith("'") || value.startsWith('"')) {
+            const closing = value.indexOf(value[0], 1), trailing = closing < 0 ? value : value.slice(closing + 1).trim();
+            if (closing > 0 && (!trailing || trailing.startsWith('#'))) value = value.slice(1, closing);
+            else value = value.split('#', 1)[0].trim();
+          } else value = value.split('#', 1)[0].trim();
+          raw.push(value);
+        }
+      }
+    }
+  } catch { /* absent or unreadable workspace file */ }
+  const positive = [], negative = [];
+  for (const value of raw.slice(0, MAX_WORKSPACE_PATTERNS)) {
+    if (typeof value !== 'string' || value.length > 512) continue;
+    const isNegative = value.startsWith('!');
+    let pattern = (isNegative ? value.slice(1) : value).replaceAll('\\', '/');
+    if (pattern.startsWith('/') || /^[A-Za-z]:\//.test(pattern)) continue;
+    if (pattern.startsWith('./')) pattern = pattern.slice(2);
+    pattern = pattern.replace(/^\/+|\/+$/g, '');
+    if (!pattern || pattern === '.' || pattern === '..' || pattern.split('/').includes('..')) continue;
+    (isNegative ? negative : positive).push(pattern);
+  }
+  return [uniqSorted(positive), uniqSorted(negative)];
+}
+
+function validPackageName(name) {
+  if (typeof name !== 'string' || name.length > 214 || /[\s\u0000-\u001f]/.test(name)) return false;
+  const parts = name.startsWith('@') ? name.slice(1).split('/') : name.split('/');
+  if (parts.length !== (name.startsWith('@') ? 2 : 1)) return false;
+  return parts.every(part => part !== '.' && part !== '..' && /^[A-Za-z0-9][A-Za-z0-9._~-]{0,100}$/.test(part));
+}
+
+function workspacePackages(root, nodes) {
+  const [positive, negative] = workspacePatterns(root);
+  if (!positive.length) return Object.create(null);
+  const matches = (patterns, rel) => patterns.some(pattern => globToRe(pattern).test(rel));
+  const candidates = new Set();
+  for (const [rel, node] of Object.entries(nodes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (node.lang !== 'js' && node.lang !== 'ts') continue;
+    const parts = rel.split('/').slice(0, -1);
+    for (let depth = 1; depth <= parts.length; depth++) {
+      const directory = parts.slice(0, depth).join('/');
+      if (matches(positive, directory) && !matches(negative, directory)) {
+        candidates.add(directory);
+        if (candidates.size >= MAX_WORKSPACE_PACKAGES) break;
+      }
+    }
+    if (candidates.size >= MAX_WORKSPACE_PACKAGES) break;
+  }
+  const found = Object.create(null);
+  for (const directory of [...candidates].sort()) {
+    let packageDir = root, safe = true;
+    for (const part of directory.split('/')) {
+      packageDir = path.join(packageDir, part);
+      try { if (fs.lstatSync(packageDir).isSymbolicLink()) { safe = false; break; } } catch { safe = false; break; }
+    }
+    if (!safe) continue;
+    const manifest = readPackageJson(path.join(packageDir, 'package.json'));
+    const name = manifest && manifest.name;
+    if (validPackageName(name)) (found[name] ||= []).push({ root: directory, manifest });
+  }
+  const packages = Object.create(null);
+  for (const name of Object.keys(found).sort()) if (found[name].length === 1) packages[name] = found[name][0];
+  return packages;
+}
+
+function exportTargets(value, wildcard = '', depth = 0) {
+  if (depth > 12) return [];
+  if (typeof value === 'string') return value.length <= 4096 ? [value.replaceAll('*', wildcard)] : [];
+  if (Array.isArray(value)) return value.slice(0, 64).flatMap(item => exportTargets(item, wildcard, depth + 1)).slice(0, 128);
+  if (value && typeof value === 'object' && !Object.keys(value).some(key => key.startsWith('.'))) {
+    const priority = ['import', 'node', 'default', 'require', 'types', 'browser', 'development', 'production'];
+    const keys = [...priority.filter(key => Object.hasOwn(value, key)), ...Object.keys(value).filter(key => !priority.includes(key)).sort()];
+    return keys.slice(0, 64).flatMap(key => exportTargets(value[key], wildcard, depth + 1)).slice(0, 128);
+  }
+  return [];
+}
+
+function packageExportTargets(exports, subpath) {
+  if (exports && typeof exports === 'object' && !Array.isArray(exports) && Object.keys(exports).some(key => key.startsWith('.'))) {
+    if (Object.hasOwn(exports, subpath)) return exportTargets(exports[subpath]);
+    const patterns = Object.keys(exports).filter(key => (key.match(/\*/g) || []).length === 1)
+      .sort((a, b) => b.replace('*', '').length - a.replace('*', '').length || (a < b ? -1 : a > b ? 1 : 0));
+    for (const key of patterns) {
+      const [prefix, suffix] = key.split('*');
+      if (subpath.startsWith(prefix) && subpath.endsWith(suffix) && subpath.length >= prefix.length + suffix.length) {
+        const wildcard = subpath.slice(prefix.length, suffix ? -suffix.length : undefined);
+        return exportTargets(exports[key], wildcard);
+      }
+    }
+    return [];
+  }
+  return subpath === '.' ? exportTargets(exports) : [];
+}
+
+function resolveWorkspaceImport(imp, packages, files) {
+  const names = Object.keys(packages).filter(name => imp === name || imp.startsWith(name + '/'))
+    .sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0));
+  if (!names.length) return null;
+  const name = names[0], pkg = packages[name], subpath = imp === name ? '.' : './' + imp.slice(name.length + 1);
+  const manifest = pkg.manifest;
+  let targets;
+  if (Object.hasOwn(manifest, 'exports')) targets = packageExportTargets(manifest.exports, subpath);
+  else if (subpath !== '.') targets = [subpath];
+  else targets = ['source', 'module', 'main', 'types', 'typings']
+    .filter(key => typeof manifest[key] === 'string' && manifest[key].length <= 4096 && !manifest[key].startsWith('/') && !/^[A-Za-z]:\//.test(manifest[key]))
+    .map(key => manifest[key].startsWith('./') ? manifest[key] : './' + manifest[key]).concat('./index');
+  for (const target of targets.slice(0, 128)) {
+    if (typeof target !== 'string' || !target.startsWith('./') || target.length > 4096) continue;
+    const resolved = norm(pkg.root + '/' + target.slice(2));
+    if (resolved == null || (resolved !== pkg.root && !resolved.startsWith(pkg.root + '/'))) continue;
+    const result = resolveJs(resolved, files);
+    if (result) return result;
+  }
+  return null;
+}
+
 function buildEdges(files, nodes, root) {
-  const aliases = loadAliases(root), gomod = goModule(root);
+  const aliases = loadAliases(root), packages = workspacePackages(root, nodes), gomod = goModule(root);
   const goDirs = Object.create(null), csTypes = Object.create(null), producers = Object.create(null);
   for (const [rel, n] of Object.entries(nodes)) {
     if (n.lang === 'go' && !rel.endsWith('_test.go')) (goDirs[dirOf(rel)] ||= []).push(rel);
@@ -217,7 +363,19 @@ function buildEdges(files, nodes, root) {
       let targets = [];
       if (lang === 'ts' || lang === 'js') {
         if (imp.startsWith('.')) targets = [resolveJs(norm(d + '/' + imp), files)];
-        else for (const [prefix, tgt] of aliases) if (prefix && imp.startsWith(prefix)) { targets = [resolveJs(norm(tgt + imp.slice(prefix.length)), files)]; break; }
+        else {
+          let aliasMatched = false;
+          for (const [prefix, tgt] of aliases) if (prefix && imp.startsWith(prefix)) {
+            aliasMatched = true;
+            const resolved = resolveJs(norm(tgt + imp.slice(prefix.length)), files);
+            if (resolved) targets = [resolved];
+            break;
+          }
+          if (!aliasMatched) {
+            const resolved = resolveWorkspaceImport(imp, packages, files);
+            if (resolved) targets = [resolved];
+          }
+        }
       } else if (lang === 'python') {
         let cands;
         if (imp.startsWith('.')) {

@@ -78,6 +78,130 @@ class ScanTests(Base):
         }
         self.assertTrue(expected <= e, expected - e)
 
+    def test_workspace_package_resolution_and_manager_parity(self):
+        additions = {
+            "packages/core/src/index.ts": "export const core = 1;\n",
+            "packages/core/src/deep/feature.ts": "export const feature = 1;\n",
+            "packages/ui/src/index.ts": "export const ui = 1;\n",
+            "packages/ui/src/button.ts": "export const button = 1;\n",
+            "packages/ui/src/components/card.ts": "export const card = 1;\n",
+            "packages/plain/src/index.ts": "export const plain = 1;\n",
+            "packages/traversal/src/index.ts": "export const traversal = 1;\n",
+            "packages/alias-target/src/index.ts": "export const aliased = 1;\n",
+            "packages/excluded/package.json": json.dumps({"name": "@atlas/excluded", "exports": {".": "./src/index.ts"}}),
+            "packages/excluded/src/index.ts": "export const excluded = 1;\n",
+            "packages/plain/package.json": json.dumps({"name": "@atlas/plain", "main": "src/index.ts"}),
+            "packages/traversal/package.json": json.dumps({"name": "@atlas/traversal", "main": "../../web/lib/format.ts"}),
+            "packages/alias-target/package.json": json.dumps({"name": "@atlas/alias-target", "exports": {".": "./src/index.ts"}}),
+            "packages/special/package.json": json.dumps({"name": "constructor"}),
+            "packages/special/index.ts": "export const special = 1;\n",
+            "web/lib/workspace-consumer.ts": (
+                "import { core } from '@atlas/core';\n"
+                "import { feature } from '@atlas/core/deep/feature';\n"
+                "import { escaped } from '@atlas/core/escape';\n"
+                "import { ui } from '@atlas/ui';\n"
+                "import { button } from '@atlas/ui/button';\n"
+                "import { card } from '@atlas/ui/components/card';\n"
+                "import { hidden } from '@atlas/ui/private';\n"
+                "import { plain } from '@atlas/plain';\n"
+                "import { traversal } from '@atlas/traversal';\n"
+                "import { aliased } from '@atlas/alias-target';\n"
+                "import { special } from 'constructor';\n"
+                "import { excluded } from '@atlas/excluded';\n"
+                "import external from 'third-party';\n"
+                "import { cart } from '@/lib/cart';\n"
+                "export const result = core + feature + escaped + ui + button + card + hidden + plain + traversal + aliased + special + excluded + external + cart;\n"
+            ),
+        }
+        for relative, source in additions.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, "utf-8")
+
+        variants = (
+            ("npm", {"private": True, "workspaces": ["packages/*", "!packages/excluded"]}, None, True),
+            ("yarn", {"private": True, "workspaces": {"packages": ["packages/*", "!packages/excluded"]}}, None, False),
+            ("pnpm", {"private": True}, "packages:\n  - 'packages/*' # workspace packages\n  - '!packages/excluded'\n", False),
+        )
+        expected = {
+            ("web/lib/workspace-consumer.ts", "packages/core/src/index.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "packages/core/src/deep/feature.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "packages/ui/src/index.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "packages/ui/src/button.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "packages/ui/src/components/card.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "packages/plain/src/index.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "web/lib/format.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "packages/special/index.ts", "import"),
+            ("web/lib/workspace-consumer.ts", "web/lib/cart.ts", "import"),
+        }
+        (self.repo / "tsconfig.json").write_text(json.dumps({"compilerOptions": {"baseUrl": ".", "paths": {"@/*": ["web/*"], "@atlas/alias-target": ["web/lib/format.ts"]}}}), "utf-8")
+        for name, manifest, pnpm, bom in variants:
+            with self.subTest(workspace_manager=name):
+                package_file = self.repo / "package.json"
+                package_file.write_text(("\ufeff" if bom else "") + json.dumps(manifest), "utf-8")
+                pnpm_file = self.repo / "pnpm-workspace.yaml"
+                if pnpm is None:
+                    pnpm_file.unlink(missing_ok=True)
+                else:
+                    pnpm_file.write_text(pnpm, "utf-8")
+                shutil.rmtree(self.repo / ".code-atlas", ignore_errors=True)
+                self.scan(PY)
+                py_graph = normalized(self.repo / ".code-atlas" / "graph.json")
+                edges = {(e["from"], e["to"], e["kind"]) for e in py_graph["edges"]}
+                self.assertTrue(expected <= edges, expected - edges)
+                self.assertIn(("web/lib/workspace-consumer.ts", "web/lib/format.ts", "import"), edges)
+                self.assertNotIn(("web/lib/workspace-consumer.ts", "packages/alias-target/src/index.ts", "import"), edges)
+                self.assertNotIn(("web/lib/workspace-consumer.ts", "packages/ui/src/private.ts", "import"), edges)
+                self.assertNotIn(("web/lib/workspace-consumer.ts", "packages/excluded/src/index.ts", "import"), edges)
+                if NODE:
+                    shutil.rmtree(self.repo / ".code-atlas", ignore_errors=True)
+                    self.scan(JS)
+                    js_graph = normalized(self.repo / ".code-atlas" / "graph.json")
+                    self.assertEqual(py_graph, js_graph)
+
+    def test_duplicate_workspace_package_names_are_not_guessed(self):
+        additions = {
+            "packages/core/src/index.ts": "export const core = 1;\n",
+            "packages/duplicate/package.json": json.dumps({"name": "@atlas/core", "exports": {".": "./src/index.ts"}}),
+            "packages/duplicate/src/index.ts": "export const duplicate = 1;\n",
+            "web/lib/ambiguous.ts": "import { core } from '@atlas/core';\nexport const result = core;\n",
+        }
+        for relative, source in additions.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, "utf-8")
+        self.scan(PY)
+        py_graph = normalized(self.repo / ".code-atlas" / "graph.json")
+        edges = {(e["from"], e["to"], e["kind"]) for e in py_graph["edges"]}
+        self.assertFalse(any(edge[0] == "web/lib/ambiguous.ts" and edge[2] == "import" for edge in edges))
+        if NODE:
+            shutil.rmtree(self.repo / ".code-atlas", ignore_errors=True)
+            self.scan(JS)
+            js_graph = normalized(self.repo / ".code-atlas" / "graph.json")
+            self.assertEqual(py_graph, js_graph)
+
+    def test_inline_pnpm_workspace_yaml_is_not_interpreted(self):
+        additions = {
+            "packages/tool/package.json": json.dumps({"name": "@atlas/tool", "exports": {".": "./src/index.ts"}}),
+            "packages/tool/src/index.ts": "export const tool = 1;\n",
+            "web/lib/inline-pnpm.ts": "import { tool } from '@atlas/tool';\nexport const result = tool;\n",
+        }
+        for relative, source in additions.items():
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, "utf-8")
+        (self.repo / "package.json").write_text(json.dumps({"private": True}), "utf-8")
+        (self.repo / "pnpm-workspace.yaml").write_text("packages: [packages/*]\n", "utf-8")
+        self.scan(PY)
+        py_graph = normalized(self.repo / ".code-atlas" / "graph.json")
+        edges = {(e["from"], e["to"], e["kind"]) for e in py_graph["edges"]}
+        self.assertFalse(any(edge[0] == "web/lib/inline-pnpm.ts" and edge[2] == "import" for edge in edges))
+        if NODE:
+            shutil.rmtree(self.repo / ".code-atlas", ignore_errors=True)
+            self.scan(JS)
+            js_graph = normalized(self.repo / ".code-atlas" / "graph.json")
+            self.assertEqual(py_graph, js_graph)
+
     def test_frameworks_and_drift(self):
         additions = {
             "api/Http/OrdersController.cs": "using Microsoft.AspNetCore.Mvc;\npublic class OrdersController {}\n",
