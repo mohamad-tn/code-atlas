@@ -47,9 +47,12 @@ Use complete script paths—not bare `atlas.py`—unless the `code-atlas` CLI is
 | Compact context before editing | `python3 "$SKILL_DIR/scripts/atlas.py" slice path/to/file --root .` |
 | Human report and offline dashboard | `python3 "$SKILL_DIR/scripts/atlas.py" render --root . --lang en` |
 | Check architecture boundaries | `python3 "$SKILL_DIR/scripts/atlas.py" check --root .` |
+| Optional MCP stdio server | `python3 "$SKILL_DIR/scripts/atlas.py" mcp --root .` |
 | GitHub PR impact workflow | `uses: mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0` (pin a full commit SHA) with full-history checkout; use the complete template in `references/ci-pr-workflow.yml` |
 
 The same CLI commands are available via `node "$SKILL_DIR/scripts/atlas.mjs" …` or the Windows launchers above. Use `--help` for options. The `--since` command requires Git, a Git repository, and the requested base ref locally; fetch the base branch if needed. With `--root` inside a monorepo, paths are scoped to that directory; changed sibling paths and paths not represented in the graph are reported as unmapped. A basic scan also works outside Git.
+
+The opt-in `mcp` command starts a local, read-only stdio server exposing `impact`, `brief`, `context_slice` and `check`. Run `scan` separately first; MCP never scans or writes context slices. The `brief` tool reports graph-derived context and detected tests but does not infer test commands. See `references/mcp-server.md` for client setup, protocol versions, result bounds and security notes.
 
 ## Workflow
 
@@ -98,6 +101,7 @@ Framework labels for Next.js, Angular, React, Node servers, ASP.NET and ABP are 
 ## References
 
 - `references/output-schemas.md` — JSON output shapes.
+- `references/mcp-server.md` — opt-in MCP stdio server and tool contracts.
 - `references/framework-adapters.md` — detection rules and stack-specific limits.
 - `references/risk-score.md` — risk formula and levels.
 - `references/boundaries.md` — architecture-boundary config and CI.

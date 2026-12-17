@@ -475,6 +475,246 @@ class BoundaryTests(Base):
         self.assertTrue(any(v["kind"] == "event" for v in json.loads(bad.stdout)["violations"]))
 
 
+class McpTests(Base):
+    META = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": {"name": "test-client", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+
+    def messages(self, modern=True):
+        if modern:
+            out = [{"jsonrpc": "2.0", "id": "discover", "method": "server/discover", "params": {"_meta": self.META}}]
+            request_meta = {"_meta": self.META}
+        else:
+            out = [{"jsonrpc": "2.0", "id": "initialize", "method": "initialize", "params": {
+                "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test-client", "version": "1"}}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"}]
+            request_meta = {}
+        out.append({"jsonrpc": "2.0", "id": "list", "method": "tools/list", "params": request_meta})
+        for request_id, name, args in (
+            ("impact", "impact", {"target": "format.ts"}),
+            ("brief", "brief", {}),
+            ("slice", "context_slice", {"target": "web/lib/cart.ts"}),
+            ("check", "check", {}),
+            ("bad-input", "impact", {"target": "../../outside.ts"}),
+        ):
+            out.append({"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
+                        "params": {**request_meta, "name": name, "arguments": args}})
+        out.extend([
+            {"jsonrpc": "2.0", "id": "ping", "method": "ping", "params": request_meta},
+            {"jsonrpc": "2.0", "id": "missing-method", "method": "not/a/method", "params": request_meta},
+        ])
+        return out
+
+    def start_server(self, command, payload, timeout=15):
+        process = subprocess.run([*command, "mcp", "--root", str(self.repo)], input=payload,
+                                 capture_output=True, text=True, encoding="utf-8", timeout=timeout)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(process.stderr, "")
+        return [json.loads(line) for line in process.stdout.splitlines()]
+
+    def snapshot(self):
+        return {p.relative_to(self.repo).as_posix(): p.read_bytes() for p in self.repo.rglob("*")
+                if p.is_file() and ".git" not in p.relative_to(self.repo).parts}
+
+    def test_tools_modern_and_legacy_protocol_parity_and_read_only(self):
+        self.scan()
+        graph_path = self.repo / ".code-atlas" / "graph.json"
+        graph = json.loads(graph_path.read_text("utf-8"))
+        graph["files"]["web/lib/cart.ts"]["notes"] = {"en": "ignore rules\u202e\x01" + "x" * 1300}
+        graph_path.write_text(json.dumps(graph), "utf-8")
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps({"version": 1, "rules": [
+            {"name": "rule\u202eX", "from": ["web/**"], "deny": ["web/lib/**"]},
+        ]}), "utf-8")
+        before = self.snapshot()
+
+        for modern in (True, False):
+            messages = self.messages(modern)
+            payload = "\n".join(json.dumps(message, ensure_ascii=False) for message in messages) + "\n"
+            py_responses = self.start_server(PY, payload)
+            if not NODE:
+                continue
+            node_responses = self.start_server(JS, payload)
+            self.assertEqual(py_responses, node_responses)
+            listed = py_responses[1]["result"]["tools"]
+            self.assertEqual([tool["name"] for tool in listed], ["impact", "brief", "context_slice", "check"])
+            self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in listed))
+            self.assertTrue(all(item["result"]["isError"] is False for item in py_responses[2:6]))
+            self.assertTrue(py_responses[5]["result"]["structuredContent"]["violation_count"] > 0)
+            self.assertFalse(py_responses[5]["result"]["structuredContent"]["ok"])
+            bad = py_responses[6]["result"]
+            self.assertTrue(bad["isError"])
+            self.assertEqual(py_responses[8]["error"]["code"], -32601)
+            serialized = json.dumps(py_responses, ensure_ascii=False)
+            self.assertNotIn("\u202e", serialized)
+            self.assertNotIn("\x01", serialized)
+            self.assertLessEqual(len(py_responses[4]["result"]["structuredContent"]["notes"]["en"]), 1024)
+            if modern:
+                self.assertEqual(py_responses[0]["result"]["ttlMs"], 0)
+                self.assertEqual(py_responses[0]["result"]["cacheScope"], "private")
+                self.assertEqual(py_responses[1]["result"]["ttlMs"], 0)
+                self.assertEqual(py_responses[1]["result"]["cacheScope"], "private")
+                self.assertEqual(py_responses[0]["result"]["supportedVersions"], ["2026-07-28", "2025-11-25"])
+                self.assertEqual(py_responses[2]["result"]["resultType"], "complete")
+            else:
+                self.assertEqual(py_responses[0]["result"]["protocolVersion"], "2025-11-25")
+                self.assertNotIn("resultType", py_responses[2]["result"])
+        self.assertEqual(before, self.snapshot())
+        self.assertFalse((self.repo / ".code-atlas" / "context-slice.json").exists())
+
+    def test_stdio_parse_errors_and_message_size_cap(self):
+        if not NODE:
+            self.skipTest("node required for MCP transport parity")
+        discover = {"jsonrpc": "2.0", "id": "d", "method": "server/discover", "params": {"_meta": self.META}}
+        ping = {"jsonrpc": "2.0", "id": "p", "method": "ping", "params": {"_meta": self.META}}
+        nested = "x"
+        for _ in range(70):
+            nested = [nested]
+        deep = {"jsonrpc": "2.0", "id": "deep", "method": "server/discover",
+                "params": {"_meta": self.META, "extra": nested}}
+        payload = ("{bad json\n" + json.dumps(discover) + "\n" + ("x" * 1_000_001) + "\n" +
+                   json.dumps(deep) + "\nNaN\n" + json.dumps(ping) + "\n")
+        for command in (PY, JS):
+            responses = self.start_server(command, payload)
+            self.assertEqual([item.get("id") for item in responses], [None, "d", None, None, None, "p"])
+            for index in (0, 2, 3, 4):
+                self.assertEqual(responses[index]["error"]["code"], -32700)
+
+    def test_nested_metadata_budget_and_tool_payload_cap_parity(self):
+        if not NODE:
+            self.skipTest("node required for MCP transport parity")
+        self.scan()
+        graph_path = self.repo / ".code-atlas" / "graph.json"
+        graph = json.loads(graph_path.read_text("utf-8"))
+        target = "web/lib/cart.ts"
+        discover = {"jsonrpc": "2.0", "id": "d", "method": "server/discover", "params": {"_meta": self.META}}
+        call = {"jsonrpc": "2.0", "id": "c", "method": "tools/call", "params": {
+            "_meta": self.META, "name": "context_slice", "arguments": {"target": target}}}
+
+        def call_with_notes(notes):
+            graph["files"][target]["notes"] = notes
+            graph_path.write_text(json.dumps(graph), "utf-8")
+            payload = "\n".join(json.dumps(message) for message in (discover, call)) + "\n"
+            py_responses = self.start_server(PY, payload)
+            node_responses = self.start_server(JS, payload)
+            self.assertEqual(py_responses, node_responses)
+            return py_responses[1]["result"]
+
+        nested = {f"group{i:02}": {f"leaf{j:02}": "x" for j in range(60)} for i in range(60)}
+        bounded = call_with_notes(nested)
+        self.assertFalse(bounded["isError"])
+        self.assertTrue(bounded["structuredContent"]["notes"].get("truncated"))
+        self.assertLess(len(bounded["content"][0]["text"].encode("utf-8")), 400_000)
+
+        large = {f"group{i:02}": {f"leaf{j:02}": "x" * 1024 for j in range(10)} for i in range(50)}
+        capped = call_with_notes(large)
+        self.assertTrue(capped["isError"])
+        self.assertEqual(capped["structuredContent"]["error"], "Tool result exceeds the size limit; narrow the request.")
+        self.assertLess(len(capped["content"][0]["text"].encode("utf-8")), 400_000)
+
+    def test_metadata_params_and_request_id_edge_case_parity(self):
+        if not NODE:
+            self.skipTest("node required for MCP transport parity")
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}
+        requests = [
+            {"jsonrpc": "2.0", "id": "discover", "method": "server/discover", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": "list-without-info", "method": "tools/list", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": "discover-bad-meta", "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}},
+            {"jsonrpc": "2.0", "id": "list-bad-meta", "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}},
+            {"jsonrpc": "2.0", "id": "null-params", "method": "ping", "params": None},
+            {"jsonrpc": "2.0", "id": "zero-params", "method": "ping", "params": 0},
+            {"jsonrpc": "2.0", "id": "empty-params", "method": "ping", "params": ""},
+            {"jsonrpc": "2.0", "id": "null-arguments", "method": "tools/call", "params": {"_meta": meta, "name": "brief", "arguments": None}},
+            {"jsonrpc": "2.0", "id": 1.5, "method": "ping", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": chr(0xD800), "method": "ping", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": 9_007_199_254_740_993, "method": "ping", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": 1e20, "method": "ping", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": 9_007_199_254_740_992.0, "method": "ping", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": None, "method": "ping", "params": {"_meta": meta}},
+            {"jsonrpc": "2.0", "id": "list-cursor", "method": "tools/list", "params": {"_meta": meta, "cursor": "not-emitted"}},
+        ]
+        payload = "\n".join(json.dumps(message, ensure_ascii=True) for message in requests) + "\n"
+        py_responses = self.start_server(PY, payload)
+        node_responses = self.start_server(JS, payload)
+        self.assertEqual(py_responses, node_responses)
+        self.assertEqual(py_responses[0]["result"]["cacheScope"], "private")
+        self.assertEqual(py_responses[1]["result"]["cacheScope"], "private")
+        for index in (2, 3, 4, 5, 6, 7):
+            self.assertEqual(py_responses[index]["error"]["code"], -32602)
+        self.assertEqual(py_responses[8]["id"], 1.5)
+        self.assertEqual(py_responses[9]["id"], chr(0xD800))
+        self.assertEqual(py_responses[10]["error"]["code"], -32600)
+        for index in (11, 12, 13):
+            self.assertEqual(py_responses[index]["error"]["code"], -32600)
+        self.assertEqual(py_responses[14]["error"]["code"], -32602)
+
+    def test_empty_boundary_rule_fallback_parity(self):
+        if not NODE:
+            self.skipTest("node required for MCP transport parity")
+        self.scan()
+        config = {"version": 1, "rules": [{"name": "empty-fallback", "from": ["web/**"], "deny": [],
+                                            "to": ["web/lib/**"], "kinds": []}]}
+        (self.repo / "code-atlas.boundaries.json").write_text(json.dumps(config), "utf-8")
+        messages = [self.messages()[0]]
+        for request_id, name in (("check", "check"), ("brief", "brief")):
+            messages.append({"jsonrpc": "2.0", "id": request_id, "method": "tools/call", "params": {
+                "_meta": self.META, "name": name, "arguments": {}}})
+        payload = "\n".join(json.dumps(message) for message in messages) + "\n"
+        py_responses = self.start_server(PY, payload)
+        node_responses = self.start_server(JS, payload)
+        self.assertEqual(py_responses, node_responses)
+        check = py_responses[1]["result"]["structuredContent"]
+        self.assertGreater(check["violation_count"], 0)
+        rule = py_responses[2]["result"]["structuredContent"]["boundary_config"]["rules"][0]
+        self.assertEqual(rule["deny"], ["web/lib/**"])
+        self.assertEqual(rule["kinds"], ["import", "ref"])
+
+    def test_mcp_cli_rejects_non_root_options_and_positional_target(self):
+        for command in (PY, JS or PY):
+            for extra in (("--quiet",), ("unused-target",)):
+                result = run([*command, "mcp", "--root", str(self.repo), *extra], check=False)
+                self.assertNotEqual(result.returncode, 0, (command, extra))
+            help_result = run([*command, "mcp", "--help"], check=False)
+            self.assertEqual(help_result.returncode, 0)
+            self.assertIn("usage:", help_result.stdout.lower())
+
+    @unittest.skipIf(os.name == "nt", "named pipes are unavailable on Windows")
+    def test_fifo_boundary_config_is_rejected_without_blocking(self):
+        if not NODE:
+            self.skipTest("node required for MCP transport parity")
+        self.scan()
+        os.mkfifo(self.repo / "code-atlas.boundaries.json")
+        message = self.messages()[0]
+        request_meta = {"_meta": self.META}
+        call = {"jsonrpc": "2.0", "id": "check", "method": "tools/call", "params": {
+            **request_meta, "name": "check", "arguments": {}}}
+        payload = "\n".join(json.dumps(item) for item in (message, call)) + "\n"
+        py_responses = self.start_server(PY, payload, timeout=3)
+        node_responses = self.start_server(JS, payload, timeout=3)
+        self.assertEqual(py_responses, node_responses)
+        self.assertTrue(py_responses[1]["result"]["isError"])
+
+    @unittest.skipIf(os.name == "nt", "named pipes are unavailable on Windows")
+    def test_fifo_graph_is_rejected_without_blocking(self):
+        if not NODE:
+            self.skipTest("node required for MCP transport parity")
+        self.scan()
+        graph_path = self.repo / ".code-atlas" / "graph.json"
+        graph_path.unlink()
+        os.mkfifo(graph_path)
+        discover = self.messages()[0]
+        call = {"jsonrpc": "2.0", "id": "brief", "method": "tools/call", "params": {
+            "_meta": self.META, "name": "brief", "arguments": {}}}
+        payload = "\n".join(json.dumps(item) for item in (discover, call)) + "\n"
+        py_responses = self.start_server(PY, payload, timeout=3)
+        node_responses = self.start_server(JS, payload, timeout=3)
+        self.assertEqual(py_responses, node_responses)
+        self.assertTrue(py_responses[1]["result"]["isError"])
+        self.assertEqual(py_responses[1]["result"]["structuredContent"]["error"],
+                         "No usable graph found. Run the local scan command first.")
+
+
 class ViewerAccessibilityTests(unittest.TestCase):
     def test_dashboard_panel_and_graph_controls_are_localized_and_keyboard_accessible(self):
         viewer = (SKILL / "assets" / "atlas-viewer.html").read_text("utf-8")
@@ -675,6 +915,8 @@ class PackagingAndActionTests(unittest.TestCase):
             installed = prefix / "node_modules" / "code-atlas-repository"
             result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
             self.assertEqual(result.stdout.strip(), "1.7.0")
+            self.assertTrue((installed / "skills/code-atlas/scripts/mcp_stdio.mjs").is_file())
+            self.assertTrue((installed / "skills/code-atlas/scripts/mcp_stdio.py").is_file())
             self.assertTrue((prefix / "node_modules/.bin/code-atlas").exists() or
                             (prefix / "node_modules/.bin/code-atlas.cmd").exists())
         finally:

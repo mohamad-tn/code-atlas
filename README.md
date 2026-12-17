@@ -240,6 +240,12 @@ If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore 
 - **Architecture boundaries:** add `code-atlas.boundaries.json` at the repository root, then run `code-atlas check --root .`. See [`boundaries.md`](skills/code-atlas/references/boundaries.md). The GitHub Action can enforce these rules with `check_boundaries: true`.
 - **Changed files:** `scan --since origin/main` compares a Git range; `--pr-summary PATH` also writes a Markdown impact summary.
 
+## Optional MCP server
+
+Code Atlas includes an opt-in, zero-dependency MCP server over stdio. Run `scan` separately before connecting; the server reads the existing graph and boundary rules but never scans or writes files. It exposes read-only `impact`, `brief`, `context_slice` and `check` tools. The `brief` tool reports graph-derived contexts and detected test files, but does not guess test commands.
+
+Configure your MCP client to launch `code-atlas mcp --root /path/to/repository`. You can also launch the Node script with `node "$SKILL_DIR/scripts/atlas.mjs" mcp --root /path/to/repository` or the Python script with `python3 "$SKILL_DIR/scripts/atlas.py" mcp --root /path/to/repository`. Client configuration formats vary. The server writes protocol messages only to stdout and stops when the client closes stdin. See [`mcp-server.md`](skills/code-atlas/references/mcp-server.md) for tool limits, protocol versions and security details.
+
 ## GitHub Actions for pull requests
 
 For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the action pinned to a full commit SHA (`mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0`). Dependabot can keep SHA pins current. `@v1` still works as a convenience, but it is a moving tag: any new 1.x release runs in your CI without review, so pin the SHA for production repositories.
