@@ -16,6 +16,8 @@
     "skills/code-atlas/references/**",
     "skills/code-atlas/scripts/atlas.mjs",
     "skills/code-atlas/scripts/atlas.py",
+    "skills/code-atlas/scripts/mcp_stdio.mjs",
+    "skills/code-atlas/scripts/mcp_stdio.py",
     "skills/code-atlas/scripts/atlas.cmd",
     "skills/code-atlas/scripts/atlas.ps1",
     "skills/code-atlas/scripts/install_hooks.sh",

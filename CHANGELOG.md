@@ -2,6 +2,15 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Added an opt-in, zero-dependency MCP stdio server in Python and Node.js with read-only `impact`, `brief`, `context_slice` and `check` tools.
+- Added modern and legacy MCP protocol support, Python/Node-parity protocol tests, and bilingual setup documentation. MCP sanitization has a 2,000-value work budget, a 1,000,000-byte input-line cap and a 400,000-byte serialized tool-payload cap.
+
+### Fixed
+- Added required modern discovery and tool-list cache metadata, corrected client metadata validation, and aligned Python/Node handling of request IDs, boundary fallbacks and malformed input.
+
 ## [1.7.0] - 2026-12-14
 
 ### Fixed

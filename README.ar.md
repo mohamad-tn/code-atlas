@@ -231,6 +231,12 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 - **حدود المعمارية:** أضف `code-atlas.boundaries.json` إلى جذر المستودع ثم نفّذ `code-atlas check --root .`. راجع [`boundaries.md`](skills/code-atlas/references/boundaries.md). ويمكن للإجراء فرض هذه القواعد عبر `check_boundaries: true`.
 - **التغييرات:** يقارن `scan --since origin/main` نطاقًا في Git، ويكتب الخيار `--pr-summary PATH` تقرير أثر Markdown إضافيًا.
 
+## خادم MCP اختياري
+
+يتضمن Code Atlas خادم MCP اختياريًا عبر `stdio` بلا اعتماديات تشغيل. نفّذ `scan` بصورة منفصلة قبل الاتصال؛ يقرأ الخادم الخريطة وقواعد الحدود الموجودة فقط ولا يمسح الملفات ولا يكتب إليها. يوفّر أدوات للقراءة فقط هي `impact` و`brief` و`context_slice` و`check`. يعرض `brief` السياقات وملفات الاختبار المكتشفة من الخريطة، لكنه لا يخمّن أوامر الاختبار.
+
+اضبط عميل MCP لتشغيل `code-atlas mcp --root /path/to/repository`. ويمكنك تشغيل سكربت Node عبر `node "$SKILL_DIR/scripts/atlas.mjs" mcp --root /path/to/repository` أو سكربت Python عبر `python3 "$SKILL_DIR/scripts/atlas.py" mcp --root /path/to/repository`. تختلف صيغة إعداد العميل حسب التطبيق. يرسل الخادم رسائل البروتوكول إلى `stdout` فقط ويتوقف عند إغلاق العميل لـ`stdin`. راجع [`mcp-server.md`](skills/code-atlas/references/mcp-server.md) لحدود الأدوات وإصدارات البروتوكول وملاحظات الأمان.
+
 ## GitHub Actions لطلبات الدمج
 
 لديك [ملف سير عمل كامل وجاهز](skills/code-atlas/references/ci-pr-workflow.yml)؛ انسخه إلى `.github/workflows/code-atlas.yml`. يتضمن `on` و`jobs` والصلاحيات وcheckout للتاريخ كاملًا وسلوك طلبات الدمج من النسخ المتفرعة. لا تلصق خطوات المثال في جذر الملف؛ يجب وضعها داخل job. يمنح النموذج `contents: read` و`pull-requests: write` ويستخدم الإجراء مثبّتًا على معرّف إيداع كامل (`mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0`). الوسم `@v1` متاح للتسهيل فقط، لكنه متحرك ويشغّل أي إصدار 1.x جديد دون مراجعة، لذا ثبّت المعرّف في المشاريع الإنتاجية.
