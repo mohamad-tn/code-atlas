@@ -427,6 +427,105 @@ class BriefTests(Base):
             self.assertTrue(json.loads(text)["truncated"])
 
 
+class RefreshTests(Base):
+    def refresh(self, tool=PY, *extra, check=True):
+        return run([*tool, "refresh", "--root", str(self.repo), *extra], check=check)
+
+    def tools(self):
+        return [PY, JS] if NODE else [PY]
+
+    def test_refresh_is_opt_in_creates_default_target_and_is_idempotent(self):
+        self.scan()
+        self.assertFalse((self.repo / "AGENTS.md").exists())
+        self.assertFalse((self.repo / "CLAUDE.md").exists())
+        created = self.refresh(PY).stdout
+        self.assertIn("refreshed AGENTS.md", created)
+        agents = self.repo / "AGENTS.md"
+        first = agents.read_bytes()
+        self.assertEqual(first.count(b"<!-- code-atlas:start -->"), 1)
+        self.assertEqual(first.count(b"<!-- code-atlas:end -->"), 1)
+        self.assertFalse((self.repo / "CLAUDE.md").exists())
+        if NODE:
+            unchanged = self.refresh(JS).stdout
+            self.assertIn("already current", unchanged)
+            self.assertEqual(agents.read_bytes(), first)
+
+    def test_scan_and_brief_do_not_refresh_agent_files_and_existing_claude_is_default(self):
+        self.scan()
+        claude = self.repo / "CLAUDE.md"
+        original = b"# Human-authored guidance\nKeep this text.\n"
+        claude.write_bytes(original)
+        self.scan(JS if NODE else PY)
+        self.assertEqual(claude.read_bytes(), original)
+        run([*PY, "brief", "--root", str(self.repo)])
+        self.assertEqual(claude.read_bytes(), original)
+        self.refresh(PY)
+        updated = claude.read_bytes()
+        self.assertTrue(updated.startswith(original))
+        self.assertIn(b"<!-- code-atlas:start -->", updated)
+        self.assertFalse((self.repo / "AGENTS.md").exists())
+
+    @unittest.skipUnless(NODE, "node required for Python/Node refresh parity")
+    def test_refresh_replaces_marked_block_preserving_crlf_prefix_suffix_and_runtime_parity(self):
+        self.scan()
+        prefix = "# Local instructions\r\n\r\n"
+        suffix = "\r\n\r\n## Human notes\r\nKeep verbatim.\r\n"
+        target = self.repo / "CLAUDE.md"
+        target.write_bytes((prefix + "<!-- code-atlas:start -->\r\nstale body\r\n<!-- code-atlas:end -->" + suffix).encode("utf-8"))
+        self.refresh(PY, "--file", "CLAUDE.md")
+        python_bytes = target.read_bytes()
+        updated = python_bytes.decode("utf-8")
+        self.assertTrue(updated.startswith(prefix))
+        self.assertTrue(updated.endswith(suffix))
+        self.assertNotIn("stale body", updated)
+        self.assertNotIn(b"\n", python_bytes.replace(b"\r\n", b""))
+        self.refresh(JS, "--file", "CLAUDE.md")
+        self.assertEqual(target.read_bytes(), python_bytes)
+        self.refresh(PY, "--file", "CLAUDE.md")
+        self.assertEqual(target.read_bytes(), python_bytes)
+
+    def test_malformed_markers_are_rejected_without_modifying_target(self):
+        self.scan()
+        malformed = (
+            "before\n<!-- code-atlas:start -->\nmissing end\n",
+            "<!-- code-atlas:start --> extra text\n<!-- code-atlas:end -->\n",
+            "  <!-- code-atlas:start -->\n<!-- code-atlas:end -->\n",
+            "<!-- code-atlas:start -->\none\n<!-- code-atlas:start -->\ntwo\n<!-- code-atlas:end -->\n",
+            "<!-- code-atlas:end -->\nbody\n<!-- code-atlas:start -->\n",
+            "<!-- code-atlas:start -->\nbody\n<!-- code-atlas:end -->\n<!-- code-atlas:end -->\n",
+        )
+        for content in malformed:
+            target = self.repo / "AGENTS.md"
+            original = content.encode("utf-8")
+            target.write_bytes(original)
+            errors = []
+            for tool in self.tools():
+                result = self.refresh(tool, "--file", "AGENTS.md", check=False)
+                self.assertNotEqual(result.returncode, 0, (tool, content))
+                self.assertEqual(target.read_bytes(), original)
+                errors.append(result.stderr)
+            self.assertTrue(all(error == errors[0] for error in errors))
+
+    @unittest.skipIf(os.name == "nt", "symlink creation needs privileges on Windows")
+    def test_refresh_refuses_symlink_target_without_touching_external_file(self):
+        self.scan()
+        outside = self.tmp / "outside.md"
+        outside.write_text("private guidance\n", "utf-8")
+        os.symlink(outside, self.repo / "AGENTS.md")
+        for tool in self.tools():
+            result = self.refresh(tool, "--file", "AGENTS.md", check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("symlink", result.stderr)
+            self.assertEqual(outside.read_text("utf-8"), "private guidance\n")
+
+    def test_refresh_only_accepts_supported_root_level_targets(self):
+        self.scan()
+        for tool in self.tools():
+            result = self.refresh(tool, "--file", "subdir/AGENTS.md", check=False)
+            self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.repo / "AGENTS.md").exists())
+
+
 @unittest.skipUnless(NODE, "node required")
 class ParityTests(Base):
     def test_python_and_node_produce_identical_graphs(self):

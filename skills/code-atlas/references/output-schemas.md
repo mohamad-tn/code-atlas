@@ -77,6 +77,12 @@ Test commands are suggested from recognized root metadata: a non-empty `package.
 
 Initial list caps are 10 modules, 10 entry points, 10 hotspots, 10 boundary rules, 20 test files and 5 commands. Each boundary rule shows up to 8 `from`, `deny` and `kinds` values. `omitted` includes counts for capped sections and `boundary_patterns` counts omitted per-rule values; any omission sets `truncated: true`, even when the character budget was not reached.
 
+## `refresh` command
+
+`code-atlas refresh --root .` is an explicit, opt-in file write. It requires the saved graph (`scan` first) and inserts or replaces the Markdown form of `brief` between standalone `<!-- code-atlas:start -->` and `<!-- code-atlas:end -->` lines. It accepts `--max-chars N` (the same budget as `brief`) and `--file AGENTS.md|CLAUDE.md`. Without `--file`, it selects an existing root `AGENTS.md`, otherwise an existing root `CLAUDE.md`, otherwise creates root `AGENTS.md`.
+
+Only the managed block is replaced. Existing prefix and suffix text, including its original line endings, is retained byte-for-byte; when no markers exist, the block is appended after a separating blank line. The command rejects a missing, duplicated or reversed marker pair, symlink targets, and non-regular files without writing. If the rendered block is unchanged, it does not rewrite the file. `scan` and `brief` never invoke this command or modify agent instruction files. Because the block is derived from repository metadata, review it as untrusted data and inspect the diff before use.
+
 ## `check --json`
 
 The response contains `{config, violations[], cycles[], new_violations[], new_cycles[]}` and includes `baseline` when a baseline path is selected. `config` is the relative boundary-config path or `null`. Boundary violations retain their `{rule, from, to, kind, label}` fields. Each cycle contains `files` (a shortest path with the starting file repeated), `edges` (`from`, `to`, `kind`) and optional heuristic `modules` labels for conventional workspace folders. Without a baseline, `new_violations` and `new_cycles` equal all current findings; in comparison mode (`--baseline` without `--update-baseline`), they contain only findings absent from the baseline. During `--update-baseline`, both `new_*` arrays are empty because the current findings are being recorded as accepted. Existing `violations` and `cycles` remain present in every mode.
