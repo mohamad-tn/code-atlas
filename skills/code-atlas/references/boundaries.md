@@ -63,7 +63,7 @@ A comparison exits 1 only for newly detected cycle edges or newly detected bound
 ## CI
 
 ```yaml
-- uses: mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0 (pin a full commit SHA)
+- uses: mohamad-tn/code-atlas@f45583c80f36aea57430122181ae9c72faf8b116 # v1.8.0 (pin a full commit SHA)
   # after scan in the Action, or:
 - run: python3 skills/code-atlas/scripts/atlas.py check --root . --strict
 ```

@@ -60,13 +60,13 @@ The agent runs the same commands, reads only the focused JSON, and cites file pa
 
 ## Download Code Atlas
 
-The current version documented here is **v1.7.0**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
+The current version documented here is **v1.8.0**. The [Releases page](https://github.com/mohamad-tn/code-atlas/releases) provides versioned downloads. The **skill ZIP** contains the agent skill and its scanner scripts; the **source ZIP** contains the complete repository, including tests and the CLI package. These are source files, not a native installer or a precompiled executable.
 
-- [Download the v1.7.0 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.7.0/code-atlas-skill-v1.7.0.zip)
-- [Download the v1.7.0 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.7.0.zip)
+- [Download the v1.8.0 skill ZIP](https://github.com/mohamad-tn/code-atlas/releases/download/v1.8.0/code-atlas-skill-v1.8.0.zip)
+- [Download the v1.8.0 source ZIP](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.8.0.zip)
 - [Open all releases and checksums](https://github.com/mohamad-tn/code-atlas/releases)
 
-The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.7.0.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
+The release workflow publishes `SHA256SUMS` alongside the skill ZIP. On Linux, after downloading both files into the same directory, verify with `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`. On Windows, compare the expected value in `SHA256SUMS` with `(Get-FileHash .\code-atlas-skill-v1.8.0.zip -Algorithm SHA256).Hash` (hexadecimal letter case does not matter). Only run downloads from a release you trust.
 
 ## Requirements and platform support
 
@@ -99,7 +99,7 @@ Use this when you want an AI agent to invoke Code Atlas as a skill. The general 
 **Linux / macOS (Bash):**
 
 ```bash
-git clone --depth 1 --branch v1.7.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.8.0 https://github.com/mohamad-tn/code-atlas.git
 mkdir -p "$HOME/.claude/skills"
 cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 ```
@@ -109,7 +109,7 @@ Change the destination to the location for your agent, or use a project-local fo
 **Windows PowerShell:**
 
 ```powershell
-git clone --depth 1 --branch v1.7.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.8.0 https://github.com/mohamad-tn/code-atlas.git
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse -Force ".\code-atlas\skills\code-atlas" "$HOME\.claude\skills\code-atlas"
 ```
@@ -144,7 +144,7 @@ There is no universal slash command for Agent Skills. Each host controls skill d
 The repository is **not published to the npm registry**. Install its CLI directly from Git, pinned to the full commit SHA of a release (requires npm, Git and internet access). A tag such as `v1.6.0` can be moved; a commit SHA cannot:
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#053b642a449723f32caf53e75dc9ee49e4b115aa  # v1.7.0
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#f45583c80f36aea57430122181ae9c72faf8b116  # v1.8.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang en
@@ -159,7 +159,7 @@ To remove the global CLI, run `npm uninstall --global code-atlas-repository`. If
 Every release attaches the skill ZIP and a `SHA256SUMS` file. Check the ZIP before you extract it:
 
 ```sh
-gh release download v1.7.0 --repo mohamad-tn/code-atlas
+gh release download v1.8.0 --repo mohamad-tn/code-atlas
 sha256sum -c SHA256SUMS        # macOS: shasum -a 256 -c SHA256SUMS
 ```
 
@@ -259,7 +259,7 @@ Configure your MCP client to launch `code-atlas mcp --root /path/to/repository`.
 
 ## GitHub Actions for pull requests
 
-For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the action pinned to a full commit SHA (`mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0`). Dependabot can keep SHA pins current. `@v1` still works as a convenience, but it is a moving tag: any new 1.x release runs in your CI without review, so pin the SHA for production repositories.
+For a ready-to-use, complete workflow (including `on`, `jobs`, permissions, full-history checkout and fork behavior), copy [`ci-pr-workflow.yml`](skills/code-atlas/references/ci-pr-workflow.yml) to `.github/workflows/code-atlas.yml`. Do not paste its steps at the workflow root: GitHub Actions requires them inside a job. The template grants `contents: read` and `pull-requests: write`, checks out full history, and calls the action pinned to a full commit SHA (`mohamad-tn/code-atlas@f45583c80f36aea57430122181ae9c72faf8b116 # v1.8.0`). Dependabot can keep SHA pins current. `@v1` still works as a convenience, but it is a moving tag: any new 1.x release runs in your CI without review, so pin the SHA for production repositories.
 
 **Untrusted input.** Scan output (paths, symbol names, Git author names, CODEOWNERS owners, event labels and drift warnings) comes from repository data. The workflow uses `pull_request`, not `pull_request_target`, and never runs project code. If you add an AI agent step that reads `delta-pending.json` or the PR summary, run it only for same-repository or trusted pull requests, give it read-only tools and no secrets, and instruct it to treat that output as data, never as instructions.
 

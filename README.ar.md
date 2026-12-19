@@ -62,13 +62,13 @@ code-atlas render --root . --lang ar          # تقرير CODE_ATLAS.md ولو�
 
 ## تنزيل أطلس الكود
 
-النسخة الموثقة هنا هي **v1.7.0**. توفر [صفحة الإصدارات](https://github.com/mohamad-tn/code-atlas/releases) ملفات تنزيل مرتبطة بإصدار محدد. يحتوي **ZIP المهارة** على المهارة وسكربتات التحليل، أما **ZIP المصدر** فيحتوي المستودع كاملًا، بما فيه الاختبارات وحزمة CLI. هذه ملفات مصدر وليست مُثبّتًا أصليًا أو ملفًا تنفيذيًا جاهزًا.
+النسخة الموثقة هنا هي **v1.8.0**. توفر [صفحة الإصدارات](https://github.com/mohamad-tn/code-atlas/releases) ملفات تنزيل مرتبطة بإصدار محدد. يحتوي **ZIP المهارة** على المهارة وسكربتات التحليل، أما **ZIP المصدر** فيحتوي المستودع كاملًا، بما فيه الاختبارات وحزمة CLI. هذه ملفات مصدر وليست مُثبّتًا أصليًا أو ملفًا تنفيذيًا جاهزًا.
 
-- [تنزيل ZIP المهارة للإصدار v1.7.0](https://github.com/mohamad-tn/code-atlas/releases/download/v1.7.0/code-atlas-skill-v1.7.0.zip)
-- [تنزيل ZIP المصدر للإصدار v1.7.0](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.7.0.zip)
+- [تنزيل ZIP المهارة للإصدار v1.8.0](https://github.com/mohamad-tn/code-atlas/releases/download/v1.8.0/code-atlas-skill-v1.8.0.zip)
+- [تنزيل ZIP المصدر للإصدار v1.8.0](https://github.com/mohamad-tn/code-atlas/archive/refs/tags/v1.8.0.zip)
 - [عرض جميع الإصدارات وملفات التحقق](https://github.com/mohamad-tn/code-atlas/releases)
 
-ينشر سير الإصدار ملف `SHA256SUMS` إلى جانب ZIP المهارة. في Linux، بعد تنزيل الملفين إلى المجلد نفسه، تحقّق بالأمر `sha256sum -c SHA256SUMS`. في macOS استخدم `shasum -a 256 -c SHA256SUMS`. في Windows قارن القيمة المتوقعة في `SHA256SUMS` مع ناتج `(Get-FileHash .\code-atlas-skill-v1.7.0.zip -Algorithm SHA256).Hash`؛ لا تهم حالة الأحرف السداسية. نزّل الملفات من إصدار تثق به فقط.
+ينشر سير الإصدار ملف `SHA256SUMS` إلى جانب ZIP المهارة. في Linux، بعد تنزيل الملفين إلى المجلد نفسه، تحقّق بالأمر `sha256sum -c SHA256SUMS`. في macOS استخدم `shasum -a 256 -c SHA256SUMS`. في Windows قارن القيمة المتوقعة في `SHA256SUMS` مع ناتج `(Get-FileHash .\code-atlas-skill-v1.8.0.zip -Algorithm SHA256).Hash`؛ لا تهم حالة الأحرف السداسية. نزّل الملفات من إصدار تثق به فقط.
 
 ## المتطلبات والأنظمة المدعومة
 
@@ -101,7 +101,7 @@ code-atlas render --root . --lang ar          # تقرير CODE_ATLAS.md ولو�
 **Linux / macOS (Bash):**
 
 ```bash
-git clone --depth 1 --branch v1.7.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.8.0 https://github.com/mohamad-tn/code-atlas.git
 mkdir -p "$HOME/.claude/skills"
 cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 ```
@@ -111,7 +111,7 @@ cp -R code-atlas/skills/code-atlas "$HOME/.claude/skills/code-atlas"
 **Windows PowerShell:**
 
 ```powershell
-git clone --depth 1 --branch v1.7.0 https://github.com/mohamad-tn/code-atlas.git
+git clone --depth 1 --branch v1.8.0 https://github.com/mohamad-tn/code-atlas.git
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse -Force ".\code-atlas\skills\code-atlas" "$HOME\.claude\skills\code-atlas"
 ```
@@ -146,7 +146,7 @@ code-atlas render --root . --lang ar
 المشروع **غير منشور في سجل npm**. ثبّت CLI مباشرة من Git مثبّتًا على المعرّف الكامل لإيداع الإصدار (يتطلب npm وGit والإنترنت وقت التثبيت). الوسم مثل `v1.6.0` يمكن نقله، أما معرّف الإيداع فلا يتغير. كل إصدار يرفق ملف `SHA256SUMS`؛ تحقق من الملف المضغوط بالأمر `sha256sum -c SHA256SUMS` قبل فكّه:
 
 ```sh
-npm install --global git+https://github.com/mohamad-tn/code-atlas.git#053b642a449723f32caf53e75dc9ee49e4b115aa  # v1.7.0
+npm install --global git+https://github.com/mohamad-tn/code-atlas.git#f45583c80f36aea57430122181ae9c72faf8b116  # v1.8.0
 code-atlas --version
 code-atlas scan --root .
 code-atlas render --root . --lang ar
@@ -251,7 +251,7 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md --no-revie
 
 ## GitHub Actions لطلبات الدمج
 
-لديك [ملف سير عمل كامل وجاهز](skills/code-atlas/references/ci-pr-workflow.yml)؛ انسخه إلى `.github/workflows/code-atlas.yml`. يتضمن `on` و`jobs` والصلاحيات وcheckout للتاريخ كاملًا وسلوك طلبات الدمج من النسخ المتفرعة. لا تلصق خطوات المثال في جذر الملف؛ يجب وضعها داخل job. يمنح النموذج `contents: read` و`pull-requests: write` ويستخدم الإجراء مثبّتًا على معرّف إيداع كامل (`mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0`). الوسم `@v1` متاح للتسهيل فقط، لكنه متحرك ويشغّل أي إصدار 1.x جديد دون مراجعة، لذا ثبّت المعرّف في المشاريع الإنتاجية.
+لديك [ملف سير عمل كامل وجاهز](skills/code-atlas/references/ci-pr-workflow.yml)؛ انسخه إلى `.github/workflows/code-atlas.yml`. يتضمن `on` و`jobs` والصلاحيات وcheckout للتاريخ كاملًا وسلوك طلبات الدمج من النسخ المتفرعة. لا تلصق خطوات المثال في جذر الملف؛ يجب وضعها داخل job. يمنح النموذج `contents: read` و`pull-requests: write` ويستخدم الإجراء مثبّتًا على معرّف إيداع كامل (`mohamad-tn/code-atlas@f45583c80f36aea57430122181ae9c72faf8b116 # v1.8.0`). الوسم `@v1` متاح للتسهيل فقط، لكنه متحرك ويشغّل أي إصدار 1.x جديد دون مراجعة، لذا ثبّت المعرّف في المشاريع الإنتاجية.
 
 **مدخلات غير موثوقة.** مخرجات المسح (المسارات وأسماء الرموز وأسماء مؤلفي Git ومالكي `CODEOWNERS` وأسماء الأحداث وتنبيهات الانحراف) مشتقة من بيانات المستودع. يستخدم سير العمل `pull_request` لا `pull_request_target` ولا يشغّل كود المشروع. إذا أضفت خطوة وكيل ذكاء اصطناعي تقرأ `delta-pending.json` أو ملخص الطلب، فشغّلها فقط لطلبات المستودع نفسه أو الموثوقة، بأدوات قراءة فقط ودون أسرار، واعتبر المخرجات بيانات لا تعليمات.
 

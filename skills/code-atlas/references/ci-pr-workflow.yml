@@ -27,6 +27,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: mohamad-tn/code-atlas@053b642a449723f32caf53e75dc9ee49e4b115aa # v1.7.0
+      - uses: mohamad-tn/code-atlas@f45583c80f36aea57430122181ae9c72faf8b116 # v1.8.0
         # with:
         #   check_boundaries: true   # fail when code-atlas.boundaries.json is violated
