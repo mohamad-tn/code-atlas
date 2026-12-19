@@ -61,7 +61,7 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
   [1] web/lib/cart.ts
   [2] web/app/checkout/page.tsx
   [test] web/tests/cart.test.ts</pre>
-<p>Run locally on Linux, macOS or Windows with Python 3.10+ or Node.js 18+. Git is required for Git-aware file selection, <code>--since</code>, and npm installs from the GitHub repository. See the <a href="https://github.com/mohamad-tn/code-atlas/blob/v1.8.0/README.md">complete setup guide</a> for CMD, PowerShell, manual skill installation, updates, and troubleshooting.</p>
+<p>Run locally on Linux, macOS or Windows with Python 3.10+ or Node.js 18+. Git is required for Git-aware file selection, <code>--since</code>, and npm installs from the GitHub repository. See the <a href="https://github.com/mohamad-tn/code-atlas/blob/main/README.md">complete setup guide</a> for CMD, PowerShell, manual skill installation, updates, and troubleshooting.</p>
 
 <h2>What you get</h2>
 <div class="grid">
@@ -83,6 +83,18 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
 <tr><th>Output lifecycle</th><td>Data is scoped to the repository, not a prompt. <code>scan</code> updates its graph and latest delta; <code>render</code> overwrites the canonical reports. The graph keeps up to 20 recorded change sets, skips scans with no file changes, and is not Git history.</td></tr>
 </table>
 
+<h2>Optional MCP server</h2>
+<p>Code Atlas ships an opt-in, zero-dependency MCP server over <code>stdio</code> (Node.js 18+ or Python 3.10+) for Cursor, Claude Desktop, Claude Code, and other MCP clients. Run <code>scan</code> via the CLI first; the server is strictly read-only and never scans or writes files. It exposes four bounded tools: <code>impact</code>, <code>brief</code>, <code>context_slice</code>, and <code>check</code>.</p>
+<pre>{
+  "mcpServers": {
+    "code-atlas": {
+      "command": "node",
+      "args": ["/path/to/code-atlas/skills/code-atlas/scripts/atlas.mjs", "mcp", "--root", "/path/to/your-repository"]
+    }
+  }
+}</pre>
+<p>You can also use <code>python3 .../atlas.py mcp --root ...</code> or <code>code-atlas mcp --root ...</code> (if installed globally from Git). See the <a href="https://github.com/mohamad-tn/code-atlas/blob/main/skills/code-atlas/references/mcp-server.md">MCP server reference</a> for protocol versions, payload caps, and security notes.</p>
+
 <h2>Works with</h2>
 <table>
 <tr><th>Agents</th><td>Claude Code (plugin or skill), Cursor, OpenAI Codex, GitHub Copilot, any Agent Skills or MCP client</td></tr>
@@ -94,7 +106,7 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
 <p>The graph does not store complete source files or lines, but it retains repository-derived metadata such as paths, symbols, imports and event labels (which may come from source string literals). For C#, it also stores identifier-like words extracted from the whole file for approximate type-reference matching; these may include words from comments or string literals. Optional user-written notes are included too. Review generated data before sharing it. If absent, the scanner creates a local <code>.code-atlas/.gitignore</code> to ignore data inside that folder; an existing file is left unchanged. The scanner does not change the repository's root ignore file, and root-level <code>CODE_ATLAS.md</code> and <code>CODE_ATLAS.html</code> are not ignored automatically. Git ignore rules are respected when scanning inside Git; outside Git, the scanner uses a filesystem walk. Local scanning has no telemetry and executes no project code; the dashboard loads nothing remote.</p>
 
 <h2 class="ar">بالعربية</h2>
-<p class="ar">أطلس الكود مهارة لوكلاء الذكاء الاصطناعي وأداة CLI محلية بدون اعتماديات. تحفظ خريطة اعتماد للمستودع تتحدث تدريجيًا وتستخدمها الأداة والوكيل والتقارير وCI، وتدعم في الإصدار 1.8.0 ملخص <code>brief</code> المحدود بالحجم، وكشف دورات الاستيراد والخط الأساسي <code>--baseline</code>، وتحديث مقاطع <code>AGENTS.md</code> و<code>CLAUDE.md</code>، واقتراح المراجعين من <code>CODEOWNERS</code> وسجل Git، وتحليل مساحات عمل npm/Yarn/pnpm، وخادم MCP محلي اختياري. يمكن العمل يدويًا بالأوامر أو تثبيت المهارة في وكيل متوافق. راجع <a href="https://github.com/mohamad-tn/code-atlas/blob/v1.8.0/README.ar.md">الدليل العربي الكامل</a> و<a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.ar.md">بيان الإتاحة بالعربية</a>.</p>
+<p class="ar">أطلس الكود مهارة لوكلاء الذكاء الاصطناعي وأداة CLI محلية بدون اعتماديات. تحفظ خريطة اعتماد للمستودع تتحدث تدريجيًا وتستخدمها الأداة والوكيل والتقارير وCI، وتدعم في الإصدار 1.8.0 ملخص <code>brief</code> المحدود بالحجم، وكشف دورات الاستيراد والخط الأساسي <code>--baseline</code>، وتحديث مقاطع <code>AGENTS.md</code> و<code>CLAUDE.md</code>، واقتراح المراجعين من <code>CODEOWNERS</code> وسجل Git، وتحليل مساحات عمل npm/Yarn/pnpm، وخادم MCP محلي اختياري للقراءة فقط عبر <code>stdio</code> يوفّر الأدوات الأربع (<code>impact</code> و<code>brief</code> و<code>context_slice</code> و<code>check</code>) لربطه مع Cursor وClaude Desktop وClaude Code. يمكن العمل يدويًا بالأوامر أو تثبيت المهارة في وكيل متوافق. راجع <a href="https://github.com/mohamad-tn/code-atlas/blob/main/README.ar.md">الدليل العربي الكامل</a> و<a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.ar.md">بيان الإتاحة بالعربية</a>.</p>
 
 <footer>MIT © Mohamad Tonbary · <a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.md">Accessibility</a> · <a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.ar.md">الإتاحة بالعربية</a> · Related: <a href="https://mohamad-tn.github.io/engineering-rules/">engineering-rules</a></footer>
 </main>

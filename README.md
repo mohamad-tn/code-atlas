@@ -143,7 +143,7 @@ There is no universal slash command for Agent Skills. Each host controls skill d
 
 ### Install the CLI (optional)
 
-The repository is **not published to the npm registry**. Install its CLI directly from Git, pinned to the full commit SHA of a release (requires npm, Git and internet access). A tag such as `v1.6.0` can be moved; a commit SHA cannot:
+The repository is **not published to the npm registry**. Install its CLI directly from Git, pinned to the full commit SHA of a release (requires npm, Git and internet access). A tag such as `v1.8.0` can be moved; a commit SHA cannot:
 
 ```sh
 npm install --global git+https://github.com/mohamad-tn/code-atlas.git#f45583c80f36aea57430122181ae9c72faf8b116  # v1.8.0
@@ -255,9 +255,52 @@ Reviewer suggestions use up to 100 recent non-merge commits at local `HEAD` for 
 
 ## Optional MCP server
 
-Code Atlas includes an opt-in, zero-dependency MCP server over stdio. Run `scan` separately before connecting; the server reads the existing graph and boundary rules but never scans or writes files. It exposes read-only `impact`, `brief`, `context_slice` and `check` tools. The `brief` tool reports graph-derived contexts and detected test files, but does not guess test commands.
+Code Atlas includes an opt-in, zero-dependency [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server over `stdio` (implemented in both `skills/code-atlas/scripts/mcp_stdio.mjs` for Node.js 18+ and `skills/code-atlas/scripts/mcp_stdio.py` for Python 3.10+).
 
-Configure your MCP client to launch `code-atlas mcp --root /path/to/repository`. You can also launch the Node script with `node "$SKILL_DIR/scripts/atlas.mjs" mcp --root /path/to/repository` or the Python script with `python3 "$SKILL_DIR/scripts/atlas.py" mcp --root /path/to/repository`. Client configuration formats vary. The server writes protocol messages only to stdout and stops when the client closes stdin. See [`mcp-server.md`](skills/code-atlas/references/mcp-server.md) for tool limits, protocol versions and security details.
+**Why use it:** Instead of shelling out to the CLI or reading large generated reports into context, MCP-compatible clients (Cursor, Claude Desktop, Claude Code, and others) can call structured, bounded, read-only tools directly against your repository's existing `.code-atlas/graph.json`.
+
+Run `scan` separately via the CLI before connecting so `.code-atlas/graph.json` exists. The MCP server never scans, renders, executes commands, or writes files (there is intentionally no `scan` MCP tool).
+
+### Exposed MCP tools (all read-only)
+
+| Tool | Inputs | What it returns |
+| --- | --- | --- |
+| `impact` | `target` (required), `depth` (0–12, default `3`) | Indexed target, dependent files by distance, detected test paths, and untested targets |
+| `brief` | None | Bounded graph overview: counts, up to 20 contexts, top 10 most-referenced files, 20 detected test files, and up to 20 boundary rules (does not guess test commands) |
+| `context_slice` | `target` (required), `depth` (0–12, default `3`) | Focused file metadata, symbols, relationships, detected tests, drift hints, and notes (does not write `context-slice.json`) |
+| `check` | None | Architecture boundary status and up to 100 violations (`configured: false`, `ok: true` when no boundary file exists) |
+
+### Connect an MCP client
+
+**Cursor** (`.cursor/mcp.json`) or **Claude Desktop** (`claude_desktop_config.json`) — using Node.js (or substitute `python3` and `atlas.py`, or `code-atlas` if installed globally from Git):
+
+```json
+{
+  "mcpServers": {
+    "code-atlas": {
+      "command": "node",
+      "args": [
+        "/path/to/code-atlas/skills/code-atlas/scripts/atlas.mjs",
+        "mcp",
+        "--root",
+        "/path/to/your-repository"
+      ]
+    }
+  }
+}
+```
+
+**Claude Code CLI:**
+
+```sh
+claude mcp add code-atlas -- node /path/to/code-atlas/skills/code-atlas/scripts/atlas.mjs mcp --root /path/to/your-repository
+# Or with Python 3.10+:
+claude mcp add code-atlas -- python3 /path/to/code-atlas/skills/code-atlas/scripts/atlas.py mcp --root /path/to/your-repository
+# Or if the CLI is installed globally from Git:
+claude mcp add code-atlas -- code-atlas mcp --root /path/to/your-repository
+```
+
+The server writes protocol messages only to `stdout`, makes no network calls, and stops when the client closes `stdin`. See [`mcp-server.md`](skills/code-atlas/references/mcp-server.md) for protocol versions (`2026-07-28` and `2025-11-25`), payload caps, and security notes.
 
 ## GitHub Actions for pull requests
 

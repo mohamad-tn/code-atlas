@@ -247,9 +247,52 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md --no-revie
 
 ## خادم MCP اختياري
 
-يتضمن Code Atlas خادم MCP اختياريًا عبر `stdio` بلا اعتماديات تشغيل. نفّذ `scan` بصورة منفصلة قبل الاتصال؛ يقرأ الخادم الخريطة وقواعد الحدود الموجودة فقط ولا يمسح الملفات ولا يكتب إليها. يوفّر أدوات للقراءة فقط هي `impact` و`brief` و`context_slice` و`check`. يعرض `brief` السياقات وملفات الاختبار المكتشفة من الخريطة، لكنه لا يخمّن أوامر الاختبار.
+يتضمن Code Atlas خادمًا اختياريًا لبروتوكول سياق النموذج ([MCP](https://modelcontextprotocol.io/)) عبر `stdio` بلا أي اعتماديات تشغيل (مكتوب بنسختين متكافئتين: `skills/code-atlas/scripts/mcp_stdio.mjs` لـ Node.js 18+ و`skills/code-atlas/scripts/mcp_stdio.py` لـ Python 3.10+).
 
-اضبط عميل MCP لتشغيل `code-atlas mcp --root /path/to/repository`. ويمكنك تشغيل سكربت Node عبر `node "$SKILL_DIR/scripts/atlas.mjs" mcp --root /path/to/repository` أو سكربت Python عبر `python3 "$SKILL_DIR/scripts/atlas.py" mcp --root /path/to/repository`. تختلف صيغة إعداد العميل حسب التطبيق. يرسل الخادم رسائل البروتوكول إلى `stdout` فقط ويتوقف عند إغلاق العميل لـ`stdin`. راجع [`mcp-server.md`](skills/code-atlas/references/mcp-server.md) لحدود الأدوات وإصدارات البروتوكول وملاحظات الأمان.
+**الفائدة منه:** بدلًا من تشغيل أوامر الطرفية في كل سؤال أو قراءة تقارير كبيرة داخل سياق النموذج، يستطيع العميل المتوافق مع MCP (مثل Cursor وClaude Desktop وClaude Code) استدعاء أدوات مهيكلة ومحدودة الحجم وللقراءة فقط مباشرة فوق خريطة `.code-atlas/graph.json` المحلية.
+
+نفّذ `scan` أولًا عبر CLI قبل الاتصال لإنشاء الخريطة. خادم MCP لا يمسح الملفات ولا ينفّذ أوامر ولا يكتب إلى القرص (ولا يوفّر أداة `scan` عمدًا).
+
+### أدوات MCP المتاحة (للقراءة فقط)
+
+| الأداة | المدخلات | ماذا تُرجع |
+| --- | --- | --- |
+| `impact` | `target` (إلزامي)، `depth` (0–12، الافتراضي `3`) | الملف المستهدف والملفات التابعة حسب المسافة ومسارات الاختبار المكتشفة والملفات بلا اختبار مكتشف |
+| `brief` | لا يوجد | ملخص محدود الحجم للخريطة: الإحصاءات، حتى 20 سياقًا، أكثر 10 ملفات مرجعية، 20 ملف اختبار مكتشف، وحتى 20 قاعدة حدود (لا يخمّن أوامر تشغيل الاختبارات) |
+| `context_slice` | `target` (إلزامي)، `depth` (0–12، الافتراضي `3`) | بيانات ملف واحد ورموزه وعلاقاته والاختبارات المكتشفة وتنبيهات الانحراف والملاحظات (دون كتابة `context-slice.json`) |
+| `check` | لا يوجد | حالة فحص الحدود المعمارية وحتى 100 مخالفة (تُرجع `configured: false` و`ok: true` عند غياب ملف الحدود) |
+
+### ربط عميل MCP
+
+في **Cursor** (`.cursor/mcp.json`) أو **Claude Desktop** (`claude_desktop_config.json`) باستخدام Node.js (أو استبدله بـ `python3` مع `atlas.py`، أو `code-atlas` إذا ثبّت CLI عالميًا من Git):
+
+```json
+{
+  "mcpServers": {
+    "code-atlas": {
+      "command": "node",
+      "args": [
+        "/path/to/code-atlas/skills/code-atlas/scripts/atlas.mjs",
+        "mcp",
+        "--root",
+        "/path/to/your-repository"
+      ]
+    }
+  }
+}
+```
+
+في **Claude Code CLI**:
+
+```sh
+claude mcp add code-atlas -- node /path/to/code-atlas/skills/code-atlas/scripts/atlas.mjs mcp --root /path/to/your-repository
+# أو باستخدام Python 3.10+:
+claude mcp add code-atlas -- python3 /path/to/code-atlas/skills/code-atlas/scripts/atlas.py mcp --root /path/to/your-repository
+# أو إذا كان CLI مثبّتًا عالميًا من Git:
+claude mcp add code-atlas -- code-atlas mcp --root /path/to/your-repository
+```
+
+يرسل الخادم رسائل البروتوكول إلى `stdout` فقط دون أي اتصالات شبكية، ويتوقف عند إغلاق العميل لـ `stdin`. راجع [`mcp-server.md`](skills/code-atlas/references/mcp-server.md) لتفاصيل إصدارات البروتوكول (`2026-07-28` و`2025-11-25`) وحدود الحجم وملاحظات الأمان.
 
 ## GitHub Actions لطلبات الدمج
 
