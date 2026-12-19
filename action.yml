@@ -53,7 +53,7 @@ runs:
           --root . --since "$BASE_SHA" --depth "$DEPTH" --pr-summary atlas-pr.md
         cat atlas-pr.md >> "$GITHUB_STEP_SUMMARY"
         if [[ "${CHECK_BOUNDARIES,,}" == "true" ]]; then
-          python3 "$SKILL_DIR/scripts/atlas.py" check --root . --strict
+          CODE_ATLAS_IGNORE_CYCLES=1 python3 "$SKILL_DIR/scripts/atlas.py" check --root . --strict
         fi
     - name: Sticky PR comment (same-repo PRs only)
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

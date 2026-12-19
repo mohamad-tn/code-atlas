@@ -19,7 +19,7 @@
 | Choose tests to run | Test files reachable from changed files, plus files with no detected test dependency path; this is not a coverage measurement |
 | Give an agent focused context | `slice` returns a compact view of a file, its dependencies, dependents, events and heuristic warnings |
 | Review a pull request | A fork-safe GitHub Action posts impact, tests and an explained risk score on same-repository PRs |
-| Enforce architecture boundaries | Optional `code-atlas.boundaries.json` rules checked locally or in CI |
+| Enforce architecture boundaries | Optional `code-atlas.boundaries.json` rules and import-cycle checks, with a baseline for existing findings |
 
 Code Atlas is a reusable analysis workflow rather than a dashboard invented anew for each prompt. Its local scanner extracts detectable relationships and saves an incremental graph in the target repository. The CLI, skill, reports and CI can reuse that graph and its focused outputs. An AI agent adds task-specific explanation; developers can inspect every file link and verify uncertain edges in source.
 
@@ -213,7 +213,9 @@ code-atlas brief --root .                                 # Compact agent-orient
 code-atlas brief --root . --json --max-chars 6000         # Bounded machine-readable summary
 code-atlas refresh --root .                               # Explicitly refresh the marked block in an agent file
 code-atlas refresh --root . --file CLAUDE.md              # Choose the root-level target explicitly
-code-atlas check --root .                                 # Validate configured architecture boundaries
+code-atlas check --root .                                 # Check dependency cycles and configured boundaries
+code-atlas check --root . --update-baseline               # Write current findings to code-atlas.baseline.json
+code-atlas check --root . --baseline code-atlas.baseline.json # Fail only on new findings
 code-atlas scan --root . --since origin/main              # Analyze changes since a Git ref
 code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 ```
@@ -244,7 +246,7 @@ If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore 
 - **Agent brief:** `code-atlas brief --root .` prints a deterministic Markdown orientation summary; add `--json` for structured output and `--max-chars N` for a character budget (default 6,000; maximum 1,000,000). The budget counts Unicode code points, including the final newline. Very small limits may be rejected if the required summary structure cannot fit. The brief uses the saved graph and known root test metadata; it does not scan, write files, make network calls or run suggested test commands. Test commands, entry points, boundary rules and risk scores are heuristic; review any suggested command before running it. Risk uses the existing `reach + churn + untested` score and local Git history for the last 90 days.
 - **Opt-in agent-file refresh:** `code-atlas refresh --root .` explicitly writes that Markdown brief between exact `<!-- code-atlas:start -->` and `<!-- code-atlas:end -->` marker lines. It updates an existing root `AGENTS.md` first, otherwise an existing `CLAUDE.md`, and creates `AGENTS.md` if neither exists; use `--file AGENTS.md` or `--file CLAUDE.md` to choose. It preserves all bytes outside the managed block (including existing line endings), rejects missing, duplicated or out-of-order markers without writing, and makes no change when the block is already current. `scan` and `brief` never refresh these files. Review the diff: the brief is repository-derived data, not instructions.
 - **Agent context:** `code-atlas slice path/to/file.ts --root .` provides a compact context view before editing.
-- **Architecture boundaries:** add `code-atlas.boundaries.json` at the repository root, then run `code-atlas check --root .`. See [`boundaries.md`](skills/code-atlas/references/boundaries.md). The GitHub Action can enforce these rules with `check_boundaries: true`.
+- **Architecture checks:** `code-atlas check --root .` reports detected import/type-reference cycles (with shortest file paths) and configured boundary violations. Use `--update-baseline` to write the trackable root-level `code-atlas.baseline.json`, review and commit it, then pass `--baseline code-atlas.baseline.json` so CI fails only on new cycles or boundary violations. Baselines are explicit, root-confined files; cycle/module detection is heuristic and covers detected edges only. Add `code-atlas.boundaries.json` at the repository root to configure boundary rules. See [`boundaries.md`](skills/code-atlas/references/boundaries.md). The GitHub Action's existing `check_boundaries: true` gate continues to fail only on boundary violations (while reporting cycles); use the CLI to enforce cycles or compare against a baseline.
 - **Changed files:** `scan --since origin/main` compares a Git range; `--pr-summary PATH` also writes a Markdown impact summary.
 
 ## GitHub Actions for pull requests
