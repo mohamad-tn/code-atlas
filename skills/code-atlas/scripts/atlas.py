@@ -2063,7 +2063,7 @@ def main(argv=None):
     m = sub.add_parser("mcp", help="start the opt-in read-only MCP server over stdio")
     for p in (s, sub.choices["impact"], sub.choices["slice"], r, c, b, q, m):
         p.add_argument("--root", default=".")
-    for p in (s, sub.choices["impact"], sub.choices["slice"], r, c):
+    for p in (s, sub.choices["impact"], sub.choices["slice"], r, c, b, q):
         p.add_argument("--depth", type=int, default=3)
     args = ap.parse_args(argv)
     if getattr(args, "depth", 0) < 0:
