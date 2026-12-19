@@ -133,6 +133,30 @@ class NestedGitRootTests(unittest.TestCase):
             self.assertEqual(py_summary, js_summary)
             self.assertEqual(py_graph, js_graph)
 
+    def test_nested_root_outside_documentation_only_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo, nested = self.make_repo(root)
+            run([*PY, "scan", "--root", str(nested)])
+            git(repo, "checkout", "-qb", "feature")
+            write(repo, "docs/guide.html", "<h1>Guide</h1>\n")
+            write(repo, "LICENSE", "Sample license text\n")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-qm", "outside-root documentation")
+
+            _, py_delta, py_summary = self.scan(PY, nested, root / "python-pr.md")
+            self.assertFalse(py_delta["full_suite_recommended"])
+            self.assertEqual(
+                {item["path"] for item in py_delta["unmapped_changes"]},
+                {"docs/guide.html", "LICENSE"},
+            )
+            self.assertTrue(all(item["reason"] == "outside-scan-root" for item in py_delta["unmapped_changes"]))
+            self.assertNotIn("Broader validation recommended", py_summary)
+            if NODE:
+                _, js_delta, js_summary = self.scan(JS, nested, root / "node-pr.md")
+                self.assertEqual(py_delta, js_delta)
+                self.assertEqual(py_summary, js_summary)
+
 
 if __name__ == "__main__":
     unittest.main()

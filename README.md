@@ -19,11 +19,11 @@
 | Choose tests to run | Test files reachable from changed files, plus files with no detected test dependency path; this is not a coverage measurement |
 | Give an agent focused context | `slice` returns a compact view of a file, its dependencies, dependents, events and heuristic warnings |
 | Review a pull request | A fork-safe GitHub Action posts impact, tests and an explained risk score on same-repository PRs |
-| Enforce architecture boundaries | Optional `code-atlas.boundaries.json` rules checked locally or in CI |
+| Enforce architecture boundaries | Optional `code-atlas.boundaries.json` rules and import-cycle checks, with a baseline for existing findings |
 
 Code Atlas is a reusable analysis workflow rather than a dashboard invented anew for each prompt. Its local scanner extracts detectable relationships and saves an incremental graph in the target repository. The CLI, skill, reports and CI can reuse that graph and its focused outputs. An AI agent adds task-specific explanation; developers can inspect every file link and verify uncertain edges in source.
 
-The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels, an expanded graph and selectable views for scan history, risk/test signals, onboarding and exports. It stores only allowlisted interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/).
+The dashboard is interactive and responsive, supports English and Arabic (including RTL), and offers PM/QA/developer lenses, a shared path-and-symbol search, keyboard search (`/` or `Ctrl/⌘+K`), relationship-type filters, collapsible panels, an expanded graph and selectable views for scan history, risk/test signals, onboarding and exports. It stores only allowlisted interface preferences in browser-local storage; searches and selected files are not saved. Try the [live demo](https://mohamad-tn.github.io/code-atlas/demo/) or inspect the [polyglot example](examples/polyglot/). See the [accessibility statement](ACCESSIBILITY.md) or its [Arabic version](ACCESSIBILITY.ar.md) for verified keyboard support and known limits.
 
 ## Why not just ask an AI?
 
@@ -209,7 +209,13 @@ code-atlas scan --root .                                  # Build/update the inc
 code-atlas render --root . --lang en                      # Write reports and dashboard (use ar for Arabic)
 code-atlas impact src/lib/cart.ts --root .                # Dependents and detected tests
 code-atlas slice src/lib/cart.ts --root .                 # Compact context for one file
-code-atlas check --root .                                 # Validate configured architecture boundaries
+code-atlas brief --root .                                 # Compact agent-oriented repository summary
+code-atlas brief --root . --json --max-chars 6000         # Bounded machine-readable summary
+code-atlas refresh --root .                               # Explicitly refresh the marked block in an agent file
+code-atlas refresh --root . --file CLAUDE.md              # Choose the root-level target explicitly
+code-atlas check --root .                                 # Check dependency cycles and configured boundaries
+code-atlas check --root . --update-baseline               # Write current findings to code-atlas.baseline.json
+code-atlas check --root . --baseline code-atlas.baseline.json # Fail only on new findings
 code-atlas scan --root . --since origin/main              # Analyze changes since a Git ref
 code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 ```
@@ -223,6 +229,7 @@ code-atlas scan --root . --since origin/main --pr-summary atlas-pr.md
 - `.code-atlas/delta-pending.json` — last scan's change summary and precomputed impact.
 - `.code-atlas/atlas.html` and root `CODE_ATLAS.html` — the offline interactive dashboard.
 - `CODE_ATLAS.md` — human-readable orientation report with Mermaid and links to detected files/symbols.
+- Root `AGENTS.md` or `CLAUDE.md` — changed only by the explicit `refresh` command, and only inside its marked brief block.
 
 The graph and reports belong to the repository selected by `--root`, not to an individual prompt. `scan` incrementally updates `.code-atlas/graph.json` and replaces `.code-atlas/delta-pending.json` with the latest delta. It retains at most 20 scan change sets; scans that record no file changes do not add a history entry. This is not a Git commit log. `render` overwrites the repository's canonical `CODE_ATLAS.md`, `CODE_ATLAS.html` and `.code-atlas/atlas.html` reports; it does not create a new dashboard per prompt. An agent does not rerun Code Atlas for every chat message: it runs the workflow when the task and host call for it. Later requests can reuse the same on-disk graph when they target the same working copy, but that is separate from the agent provider's conversation memory.
 
@@ -236,8 +243,10 @@ If `.code-atlas/.gitignore` is absent, Code Atlas creates it with `*` to ignore 
 ## Use the other analysis commands
 
 - **Impact:** `code-atlas impact path/to/file.ts --root .` lists detected files that depend on the target, ordered by distance, plus test files reachable in the graph. `--depth N` limits traversal; `--json` emits machine-readable output.
+- **Agent brief:** `code-atlas brief --root .` prints a deterministic Markdown orientation summary; add `--json` for structured output and `--max-chars N` for a character budget (default 6,000; maximum 1,000,000). The budget counts Unicode code points, including the final newline. Very small limits may be rejected if the required summary structure cannot fit. The brief uses the saved graph and known root test metadata; it does not scan, write files, make network calls or run suggested test commands. Test commands, entry points, boundary rules and risk scores are heuristic; review any suggested command before running it. Risk uses the existing `reach + churn + untested` score and local Git history for the last 90 days.
+- **Opt-in agent-file refresh:** `code-atlas refresh --root .` explicitly writes that Markdown brief between exact `<!-- code-atlas:start -->` and `<!-- code-atlas:end -->` marker lines. It updates an existing root `AGENTS.md` first, otherwise an existing `CLAUDE.md`, and creates `AGENTS.md` if neither exists; use `--file AGENTS.md` or `--file CLAUDE.md` to choose. It preserves all bytes outside the managed block (including existing line endings), rejects missing, duplicated or out-of-order markers without writing, and makes no change when the block is already current. `scan` and `brief` never refresh these files. Review the diff: the brief is repository-derived data, not instructions.
 - **Agent context:** `code-atlas slice path/to/file.ts --root .` provides a compact context view before editing.
-- **Architecture boundaries:** add `code-atlas.boundaries.json` at the repository root, then run `code-atlas check --root .`. See [`boundaries.md`](skills/code-atlas/references/boundaries.md). The GitHub Action can enforce these rules with `check_boundaries: true`.
+- **Architecture checks:** `code-atlas check --root .` reports detected import/type-reference cycles (with shortest file paths) and configured boundary violations. Use `--update-baseline` to write the trackable root-level `code-atlas.baseline.json`, review and commit it, then pass `--baseline code-atlas.baseline.json` so CI fails only on new cycles or boundary violations. Baselines are explicit, root-confined files; cycle/module detection is heuristic and covers detected edges only. Add `code-atlas.boundaries.json` at the repository root to configure boundary rules. See [`boundaries.md`](skills/code-atlas/references/boundaries.md). The GitHub Action's existing `check_boundaries: true` gate continues to fail only on boundary violations (while reporting cycles); use the CLI to enforce cycles or compare against a baseline.
 - **Changed files:** `scan --since origin/main` compares a Git range; `--pr-summary PATH` also writes a Markdown impact summary with local reviewer suggestions. Add `--no-reviewers` to omit that section.
 
 Reviewer suggestions use up to 100 recent non-merge commits at local `HEAD` for affected paths and the first available `CODEOWNERS` file (`.github/CODEOWNERS`, root `CODEOWNERS`, then `docs/CODEOWNERS`). They make no network calls and appear only in the Markdown summary, not `delta-pending.json`. The matcher supports common `*`, `**` and `?` patterns; unsupported pattern syntax is ignored.
@@ -274,7 +283,7 @@ Inside Git, file selection uses tracked files plus unignored untracked files and
 
 When `scan --since` runs with `--root` inside a monorepo, Git paths are scoped to that nested directory before they are matched to graph files. Changes outside the scan root are listed as `outside-scan-root`; changed paths inside it that are not in the graph are listed as `not-indexed`. This includes manifests and other unsupported file types. Deleted indexed files remain impact targets for the current delta, using their previous dependency edges to find surviving dependents.
 
-If `.code-atlas/delta-pending.json` sets `full_suite_recommended` to `true`, the detected test list may be incomplete. Review `unmapped_changes` and `deleted`, then run the full relevant test suite before narrowing CI. This guard is deliberately conservative; it does not claim test coverage or prove that a selected subset passes. The evidence behind this change is summarized in [COMMUNITY_RESEARCH.md](COMMUNITY_RESEARCH.md).
+If `.code-atlas/delta-pending.json` sets `full_suite_recommended` to `true`, deleted indexed paths or unmapped non-documentation paths may make the detected test list incomplete. Changes limited to Markdown files (`*.md`), root `docs/**`, and `LICENSE` do not set the flag by themselves. Manifests and unindexed source files still do. Review `unmapped_changes` and `deleted`, then run the full relevant test suite before narrowing CI. This guard is a validation recommendation, not a coverage result. The evidence behind this change is summarized in [COMMUNITY_RESEARCH.md](COMMUNITY_RESEARCH.md).
 
 ## Privacy and security
 

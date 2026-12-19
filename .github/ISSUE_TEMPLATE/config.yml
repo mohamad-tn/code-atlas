@@ -3,6 +3,9 @@ contact_links:
   - name: Question or idea
     url: https://github.com/mohamad-tn/code-atlas/discussions
     about: Ask questions and share ideas in Discussions.
+  - name: Accessibility barrier report
+    url: https://github.com/mohamad-tn/code-atlas/issues/new?template=accessibility_barrier.yml
+    about: Report a keyboard, screen-reader, contrast, or RTL barrier.
   - name: Security vulnerability
     url: https://github.com/mohamad-tn/code-atlas/security/advisories/new
     about: Report security problems privately.
