@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Code Atlas — know what breaks before you merge</title>
 <meta name="description" content="Code Atlas is an Agent Skill and zero-dependency CLI that keeps an incremental dependency map of your repo, so AI coding agents can answer blast radius, tests-to-run and PR impact questions without reading the whole codebase.">
-<meta name="keywords" content="agent skills, impact analysis, blast radius, dependency graph, code map, claude code, cursor, codex, pull request, static analysis">
+<meta name="keywords" content="agent skills, impact analysis, blast radius, dependency graph, code map, claude code, cursor, codex, pull request, static analysis, mcp">
 <link rel="canonical" href="https://mohamad-tn.github.io/code-atlas/">
 <meta property="og:title" content="Code Atlas — know what breaks before you merge">
-<meta property="og:description" content="Incremental dependency map for AI coding agents: blast radius, tests to run, PR impact, offline dashboard. Zero dependencies. English and Arabic.">
+<meta property="og:description" content="Incremental dependency map for AI coding agents: blast radius, tests to run, PR impact, cycle & boundary checks, MCP server, offline dashboard. Zero dependencies. English and Arabic.">
 <meta property="og:url" content="https://mohamad-tn.github.io/code-atlas/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
@@ -18,14 +18,17 @@
 @media (prefers-color-scheme:light){:root{--bg:#f7f5f0;--panel:#fff;--line:#e2ddd2;--text:#1d1f24;--muted:#5b6270;--accent:#8a6a2a}}
 *{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--text)}
 main{max-width:920px;margin:0 auto;padding:48px 20px}h1{font-size:40px;line-height:1.15;margin:0 0 12px}h1 span{color:var(--accent)}
-h2{margin-top:40px}a{color:var(--accent)}.lead{font-size:19px;color:var(--muted)}
-.btns{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.btn{padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);text-decoration:none;color:var(--text);font-weight:600}
+h2{margin-top:40px}a{color:var(--accent)}.lead{font-size:19px;color:var(--muted);max-width:720px}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0 36px}
+.btn{padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--text);background:var(--panel)}
 .btn.primary{background:var(--accent);color:#111;border-color:var(--accent)}
-pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;overflow:auto;font:13.5px/1.5 ui-monospace,Consolas,monospace}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;overflow:auto;font-size:13.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
 .card h3{margin:0 0 6px;font-size:16px}.card p{margin:0;color:var(--muted);font-size:14.5px}
-table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:start}
-.ar{direction:rtl;text-align:right;font-size:17px}footer{margin-top:48px;color:var(--muted);font-size:14px}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-size:14.5px}
+.ar{direction:rtl;text-align:right}
+footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
 </style>
 </head>
 <body>
@@ -43,7 +46,8 @@ table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1
 
 $ npm install --global git+https://github.com/mohamad-tn/code-atlas.git#f45583c80f36aea57430122181ae9c72faf8b116  # v1.8.0
 $ code-atlas scan --root .
-$ code-atlas render --root .
+$ code-atlas brief --root .
+$ code-atlas check --root .
 $ code-atlas impact web/lib/format.ts --root .
 Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
   [1] web/lib/cart.ts
@@ -53,28 +57,28 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
 
 <h2>What you get</h2>
 <div class="grid">
-  <div class="card"><h3>Blast radius</h3><p>Reverse dependencies by distance: imports, path aliases, C# type references, event publishers and consumers.</p></div>
-  <div class="card"><h3>Tests to run</h3><p>Test files that reach the change, and changed files that no test reaches.</p></div>
-  <div class="card"><h3>PR impact comment</h3><p><code>uses: mohamad-tn/code-atlas@v1</code> — blast radius, tests to run, and a documented risk score. Fork-safe.</p></div>
-  <div class="card"><h3>Agent context slices</h3><p>Focused per-file context from detected dependencies, dependents, events and warnings. Incremental by SHA-256.</p></div>
-  <div class="card"><h3>Drift hints</h3><p>Client code importing server-only modules, components calling HttpClient, AppServices holding a DbContext.</p></div>
-  <div class="card"><h3>Offline reports</h3><p>CODE_ATLAS.md with Mermaid and an interactive bilingual dashboard with path/symbol search, relationship filters and RTL support.</p></div>
+  <div class="card"><h3>Blast radius &amp; workspaces</h3><p>Reverse dependencies by distance across imports, path aliases, npm/Yarn/pnpm workspace packages, C# type references, and event publishers/consumers.</p></div>
+  <div class="card"><h3>Tests &amp; reviewer hints</h3><p>Test files reaching the change, uncovered files, docs-only fast path, and local reviewer suggestions from <code>CODEOWNERS</code> and Git history.</p></div>
+  <div class="card"><h3>PR impact comment</h3><p><code>uses: mohamad-tn/code-atlas@f45583c80f36aea57430122181ae9c72faf8b116</code> (# v1.8.0) — blast radius, tests to run, and a documented risk score. Fork-safe.</p></div>
+  <div class="card"><h3>Agent context: brief, slice &amp; MCP</h3><p>Token-budgeted <code>brief</code>, per-file <code>slice</code>, opt-in <code>AGENTS.md</code>/<code>CLAUDE.md</code> marked refresh, and an opt-in stdio MCP server.</p></div>
+  <div class="card"><h3>Boundaries, cycles &amp; baseline</h3><p>Import-cycle detection, architectural rules in <code>code-atlas.boundaries.json</code>, and <code>--baseline</code> mode to fail only on new violations.</p></div>
+  <div class="card"><h3>Offline reports</h3><p><code>CODE_ATLAS.md</code> with Mermaid and an interactive bilingual dashboard with path/symbol search, relationship filters, RTL support, and WCAG accessibility.</p></div>
 </div>
 
 <h2>Why use a reusable atlas?</h2>
 <p>A one-off prompt can produce a dashboard, but it does not provide Code Atlas's reusable local scanner, repository-scoped incremental graph, standard CLI outputs, source-linked findings or CI workflow. Manual users run the CLI and inspect the same graph and reports. With a compatible agent, the installed skill tells it when to scan, which focused files to read and how to explain detected links. The scanner supplies evidence; the agent supplies task-specific reasoning.</p>
 <h2>Choose how to invoke it</h2>
 <table>
-<tr><th>Without an agent</th><td>Run <code>scan</code> then <code>render</code>; use <code>impact</code> and <code>slice</code> for focused questions.</td></tr>
-<tr><th>With an agent</th><td>Install the skill and ask for onboarding, impact analysis, test paths or file context. The host decides how skills are discovered and called.</td></tr>
+<tr><th>Without an agent</th><td>Run <code>scan</code> then <code>render</code>; use <code>brief</code>, <code>impact</code>, <code>slice</code>, and <code>check</code> for focused questions.</td></tr>
+<tr><th>With an agent</th><td>Install the skill (or opt-in MCP server) and ask for onboarding, impact analysis, test paths or file context. The host decides how skills are discovered and called.</td></tr>
 <tr><th>Slash command</th><td>There is no universal syntax. Claude Code supports <code>/code-atlas</code>; VS Code Copilot has its own slash picker. See the <a href="https://code.claude.com/docs/en/skills">Claude Code</a> and <a href="https://code.visualstudio.com/docs/agent-customization/agent-skills">VS Code</a> guides.</td></tr>
 <tr><th>Output lifecycle</th><td>Data is scoped to the repository, not a prompt. <code>scan</code> updates its graph and latest delta; <code>render</code> overwrites the canonical reports. The graph keeps up to 20 recorded change sets, skips scans with no file changes, and is not Git history.</td></tr>
 </table>
 
 <h2>Works with</h2>
 <table>
-<tr><th>Agents</th><td>Claude Code (plugin or skill), Cursor, OpenAI Codex, GitHub Copilot, any Agent Skills client</td></tr>
-<tr><th>Stacks</th><td>TypeScript/JavaScript, Next.js, Angular, React, Node servers, Python, C#/.NET/ABP, Go, Protobuf</td></tr>
+<tr><th>Agents</th><td>Claude Code (plugin or skill), Cursor, OpenAI Codex, GitHub Copilot, any Agent Skills or MCP client</td></tr>
+<tr><th>Stacks</th><td>TypeScript/JavaScript (including npm/Yarn/pnpm workspaces), Next.js, Angular, React, Node servers, Python, C#/.NET/ABP, Go, Protobuf</td></tr>
 <tr><th>Runtime</th><td>Python 3.10+ or Node.js 18+, no third-party packages. Linux, macOS and Windows. Local scanning has no telemetry or network calls.</td></tr>
 </table>
 
@@ -82,7 +86,7 @@ Impact of web/lib/format.ts (depth 3): 2 files, 1 tests
 <p>The graph does not store complete source files or lines, but it retains repository-derived metadata such as paths, symbols, imports and event labels (which may come from source string literals). For C#, it also stores identifier-like words extracted from the whole file for approximate type-reference matching; these may include words from comments or string literals. Optional user-written notes are included too. Review generated data before sharing it. If absent, the scanner creates a local <code>.code-atlas/.gitignore</code> to ignore data inside that folder; an existing file is left unchanged. The scanner does not change the repository's root ignore file, and root-level <code>CODE_ATLAS.md</code> and <code>CODE_ATLAS.html</code> are not ignored automatically. Git ignore rules are respected when scanning inside Git; outside Git, the scanner uses a filesystem walk. Local scanning has no telemetry and executes no project code; the dashboard loads nothing remote.</p>
 
 <h2 class="ar">بالعربية</h2>
-<p class="ar">أطلس الكود مهارة لوكلاء الذكاء الاصطناعي وأداة CLI محلية. تحفظ خريطة اعتماد للمستودع تتحدث تدريجيًا وتستخدمها الأداة والوكيل والتقارير وCI؛ أما طلب لوحة مرة واحدة فلا يوفر هذه السلسلة القابلة لإعادة الاستخدام. يمكن العمل يدويًا بالأوامر أو تثبيت المهارة في وكيل متوافق. تختلف طريقة الاستدعاء بين المضيفين: يدعم Claude Code الأمر <code>/code-atlas</code>، ويوفر VS Code Copilot منتقيًا خاصًا به. تحدّث <code>scan</code> بيانات المستودع، ويعيد <code>render</code> كتابة التقارير الموجودة بدل إنشاء لوحة لكل طلب. يحتفظ الرسم بما يصل إلى 20 مجموعة تغييرات، ولا يضيف المسح بلا تغييرات إلى السجل؛ وهذا ليس سجل Git. راجع <a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.ar.md">بيان الإتاحة بالعربية</a> للإبلاغ عن عوائق الاستخدام والاطلاع على القيود المعروفة.</p>
+<p class="ar">أطلس الكود مهارة لوكلاء الذكاء الاصطناعي وأداة CLI محلية بدون اعتماديات. تحفظ خريطة اعتماد للمستودع تتحدث تدريجيًا وتستخدمها الأداة والوكيل والتقارير وCI، وتدعم في الإصدار 1.8.0 ملخص <code>brief</code> المحدود بالحجم، وكشف دورات الاستيراد والخط الأساسي <code>--baseline</code>، وتحديث مقاطع <code>AGENTS.md</code> و<code>CLAUDE.md</code>، واقتراح المراجعين من <code>CODEOWNERS</code> وسجل Git، وتحليل مساحات عمل npm/Yarn/pnpm، وخادم MCP محلي اختياري. يمكن العمل يدويًا بالأوامر أو تثبيت المهارة في وكيل متوافق. راجع <a href="https://github.com/mohamad-tn/code-atlas/blob/v1.8.0/README.ar.md">الدليل العربي الكامل</a> و<a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.ar.md">بيان الإتاحة بالعربية</a>.</p>
 
 <footer>MIT © Mohamad Tonbary · <a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.md">Accessibility</a> · <a href="https://github.com/mohamad-tn/code-atlas/blob/main/ACCESSIBILITY.ar.md">الإتاحة بالعربية</a> · Related: <a href="https://mohamad-tn.github.io/engineering-rules/">engineering-rules</a></footer>
 </main>
