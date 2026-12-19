@@ -2066,7 +2066,7 @@ def main(argv=None):
     for p in (s, sub.choices["impact"], sub.choices["slice"], r, c):
         p.add_argument("--depth", type=int, default=3)
     args = ap.parse_args(argv)
-    if args.cmd != "mcp" and args.depth < 0:
+    if getattr(args, "depth", 0) < 0:
         ap.error("--depth must be a non-negative integer")
     if args.cmd in ("brief", "refresh") and not 1 <= args.max_chars <= BRIEF_MAX:
         ap.error("--max-chars must be a positive integer no greater than %d" % BRIEF_MAX)
