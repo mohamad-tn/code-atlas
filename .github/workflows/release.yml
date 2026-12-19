@@ -4,13 +4,14 @@ on:
   push:
     tags: ["v*.*.*"]
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,7 +24,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="$(awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]"{f=1;next} /^## \[/{f=0} f' CHANGELOG.md)"
+          notes="$(awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]"{f=1;next} /^## \\[/{f=0} f' CHANGELOG.md)"
           gh release create "$GITHUB_REF_NAME" code-atlas-skill-*.zip SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --title "Code Atlas $GITHUB_REF_NAME" --notes "$notes" --verify-tag
           # Moving major tag so `uses: mohamad-tn/code-atlas@v1` tracks latest 1.x
@@ -32,3 +33,31 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -c core.editor=true tag -a -f "$major" -m "Track latest ${major#.}.x" "$GITHUB_SHA"
           git push -f origin "refs/tags/$major"
+
+  publish-npm:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - name: Verify release tag matches package.json
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [ "$pkg_version" != "$tag_version" ]; then
+            echo "Version mismatch: package.json ($pkg_version) != tag ($tag_version)" >&2
+            exit 1
+          fi
+          echo "npm version: $(npm --version)"
+      - name: Publish to npm with OIDC provenance
+        run: npm publish --provenance --access public

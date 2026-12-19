@@ -1598,7 +1598,7 @@ class PackagingAndActionTests(unittest.TestCase):
         prefix = Path(tempfile.mkdtemp())
         try:
             run([NPM, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--ignore-scripts", str(package)])
-            installed = prefix / "node_modules" / "code-atlas-repository"
+            installed = prefix / "node_modules" / "code-atlas"
             result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
             self.assertEqual(result.stdout.strip(), "1.8.0")
             self.assertTrue((installed / "skills/code-atlas/scripts/mcp_stdio.mjs").is_file())
