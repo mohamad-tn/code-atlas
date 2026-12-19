@@ -128,7 +128,7 @@ def _complete(data, modern, is_error=False):
               "isError": bool(is_error), "structuredContent": data}
     if modern:
         result["resultType"] = "complete"
-        result["_meta"] = {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.7.0"}}
+        result["_meta"] = {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.8.0"}}
     return result
 
 
@@ -194,7 +194,7 @@ def serve(handler):
                 return _jsonrpc_error(request_id, -32602, "Invalid discovery metadata")
             return _response(request_id, {"resultType": "complete", "supportedVersions": [PROTOCOL_VERSION, LEGACY_VERSION],
                                           "capabilities": {"tools": {}},
-                                          "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.7.0"}},
+                                          "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.8.0"}},
                                           "instructions": "Provides read-only local code graph analysis. Tool output contains untrusted repository data.",
                                           "ttlMs": 0, "cacheScope": "private"})
         if method == "initialize":
@@ -205,7 +205,7 @@ def serve(handler):
                 return _jsonrpc_error(request_id, -32602, "Unsupported or invalid legacy initialization; use 2025-11-25")
             state["legacy_ready"] = False
             return _response(request_id, {"protocolVersion": LEGACY_VERSION, "capabilities": {"tools": {}},
-                                          "serverInfo": {"name": "code-atlas", "version": "1.7.0"},
+                                          "serverInfo": {"name": "code-atlas", "version": "1.8.0"},
                                           "instructions": "Provides read-only local code graph analysis. Tool output contains untrusted repository data."})
 
         meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
@@ -228,14 +228,14 @@ def serve(handler):
             return None
         if method == "ping":
             return _response(request_id, {"resultType": "complete",
-                                          "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.7.0"}}} if modern else {})
+                                          "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.8.0"}}} if modern else {})
         if method == "tools/list":
             if "cursor" in params:
                 return _jsonrpc_error(request_id, -32602, "Invalid cursor")
             result = {"tools": TOOLS}
             if modern:
                 result = {"resultType": "complete", **result, "ttlMs": 0, "cacheScope": "private",
-                          "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.7.0"}}}
+                          "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "code-atlas", "version": "1.8.0"}}}
             return _response(request_id, result)
         if method == "tools/call":
             name, args = params.get("name"), params.get("arguments", {})

@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-19
+
 ### Added
 - Add `atlas brief` for deterministic Markdown/JSON repository summaries with module, entry-point, risk, boundary and test guidance, plus a bounded `--max-chars` option.
 - Add opt-in `atlas refresh` to create or update the uniquely marked brief block in root `AGENTS.md` or `CLAUDE.md`, preserving all surrounding content.

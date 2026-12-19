@@ -20,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 SCHEMA = "3.0.0"
 MAX_BYTES = 1_000_000
 IGNORE_DIRS = {".git", ".code-atlas", "node_modules", "bin", "obj", "dist", "build", "out", "target",

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { serve as serveMcp } from './mcp_stdio.mjs';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const SCHEMA = '3.0.0';
 const MAX_BYTES = 1_000_000;
 const IGNORE_DIRS = new Set(['.git', '.code-atlas', 'node_modules', 'bin', 'obj', 'dist', 'build', 'out', 'target',

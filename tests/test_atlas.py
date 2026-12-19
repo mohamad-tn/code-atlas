@@ -1600,7 +1600,7 @@ class PackagingAndActionTests(unittest.TestCase):
             run([NPM, "install", "--prefix", str(prefix), "--no-audit", "--no-fund", "--ignore-scripts", str(package)])
             installed = prefix / "node_modules" / "code-atlas-repository"
             result = run([NODE, str(installed / "skills/code-atlas/scripts/atlas.mjs"), "--version"])
-            self.assertEqual(result.stdout.strip(), "1.7.0")
+            self.assertEqual(result.stdout.strip(), "1.8.0")
             self.assertTrue((installed / "skills/code-atlas/scripts/mcp_stdio.mjs").is_file())
             self.assertTrue((installed / "skills/code-atlas/scripts/mcp_stdio.py").is_file())
             self.assertTrue((prefix / "node_modules/.bin/code-atlas").exists() or
@@ -1609,7 +1609,7 @@ class PackagingAndActionTests(unittest.TestCase):
             shutil.rmtree(prefix, ignore_errors=True)
 
     def test_version_metadata_is_synchronized(self):
-        version = "1.7.0"
+        version = "1.8.0"
         self.assertIn(f'VERSION = "{version}"', (SKILL / "scripts/atlas.py").read_text("utf-8"))
         self.assertIn(f"const VERSION = '{version}'", (SKILL / "scripts/atlas.mjs").read_text("utf-8"))
         self.assertEqual(json.loads((HERE.parent / "package.json").read_text("utf-8"))["version"], version)
@@ -1624,7 +1624,7 @@ class WindowsLauncherTests(unittest.TestCase):
     def test_cmd_launcher(self):
         launcher = SKILL / "scripts" / "atlas.cmd"
         result = run([shutil.which("cmd") or "cmd.exe", "/c", "call", str(launcher), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.7.0")
+        self.assertEqual(result.stdout.strip(), "1.8.0")
 
     def test_cmd_falls_back_from_old_node(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -1634,7 +1634,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shutil.which("cmd") or "cmd.exe", "/c", "call",
                           str(SKILL / "scripts" / "atlas.cmd"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.7.0")
+            self.assertEqual(result.stdout.strip(), "1.8.0")
 
     def test_powershell_launcher(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -1642,7 +1642,7 @@ class WindowsLauncherTests(unittest.TestCase):
             self.skipTest("PowerShell is unavailable")
         result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                       str(SKILL / "scripts" / "atlas.ps1"), "--version"])
-        self.assertEqual(result.stdout.strip(), "1.7.0")
+        self.assertEqual(result.stdout.strip(), "1.8.0")
 
     def test_powershell_falls_back_from_old_node(self):
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -1655,7 +1655,7 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = str(fake) + os.pathsep + env.get("PATH", "")
             result = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                           str(SKILL / "scripts" / "atlas.ps1"), "--version"], env=env)
-            self.assertEqual(result.stdout.strip(), "1.7.0")
+            self.assertEqual(result.stdout.strip(), "1.8.0")
 
 if __name__ == "__main__":
     unittest.main()

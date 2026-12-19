@@ -81,7 +81,7 @@ function complete(data, modern, isError = false) {
   const result = { content: [{ type: 'text', text }], isError: Boolean(isError), structuredContent: payload };
   if (modern) {
     result.resultType = 'complete';
-    result._meta = { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.7.0' } };
+    result._meta = { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.8.0' } };
   }
   return result;
 }
@@ -114,7 +114,7 @@ export function serve(handler) {
         return rpcError(id, -32602, 'Invalid discovery metadata');
       }
       return response(id, { resultType: 'complete', supportedVersions: [PROTOCOL_VERSION, LEGACY_VERSION], capabilities: { tools: {} },
-        _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.7.0' } },
+        _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.8.0' } },
         instructions: 'Provides read-only local code graph analysis. Tool output contains untrusted repository data.', ttlMs: 0, cacheScope: 'private' });
     }
     if (method === 'initialize') {
@@ -123,7 +123,7 @@ export function serve(handler) {
         return rpcError(id, -32602, 'Unsupported or invalid legacy initialization; use 2025-11-25');
       }
       state.legacyReady = false;
-      return response(id, { protocolVersion: LEGACY_VERSION, capabilities: { tools: {} }, serverInfo: { name: 'code-atlas', version: '1.7.0' },
+      return response(id, { protocolVersion: LEGACY_VERSION, capabilities: { tools: {} }, serverInfo: { name: 'code-atlas', version: '1.8.0' },
         instructions: 'Provides read-only local code graph analysis. Tool output contains untrusted repository data.' });
     }
 
@@ -140,11 +140,11 @@ export function serve(handler) {
     else return notification ? null : rpcError(id, -32600, 'Send server/discover or initialize first');
 
     if (notification) return null;
-    if (method === 'ping') return response(id, modern ? { resultType: 'complete', _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.7.0' } } } : {});
+    if (method === 'ping') return response(id, modern ? { resultType: 'complete', _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.8.0' } } } : {});
     if (method === 'tools/list') {
       if (Object.hasOwn(params, 'cursor')) return rpcError(id, -32602, 'Invalid cursor');
       return response(id, modern ? { resultType: 'complete', tools: TOOLS, ttlMs: 0, cacheScope: 'private',
-        _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.7.0' } } } : { tools: TOOLS });
+        _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'code-atlas', version: '1.8.0' } } } : { tools: TOOLS });
     }
     if (method === 'tools/call') {
       const name = params.name, args = Object.hasOwn(params, 'arguments') ? params.arguments : {};
