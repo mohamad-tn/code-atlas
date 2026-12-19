@@ -1,0 +1,13 @@
+{
+  "name": "@atlas/core",
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./deep/*": "./src/deep/*.ts",
+    "./escape": "./../../web/lib/format.ts"
+  }
+}

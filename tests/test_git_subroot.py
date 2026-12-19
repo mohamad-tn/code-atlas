@@ -55,6 +55,10 @@ class NestedGitRootTests(unittest.TestCase):
               "test('consumer', () => result);\n")
         write(repo, "packages/neighbor/src/shared.ts", "export const neighbor = 1;\n")
         write(repo, "package-lock.json", '{"lockfileVersion":3}\n')
+        write(repo, "single", "first version\n")
+        write(repo, ".github/CODEOWNERS",
+              "packages/service/src/** @service-team\npackages/service/src/shared.ts @service-owner\n"
+              "single/** @directory-contents-owner\n")
         git(repo, "init", "-q", "-b", "main")
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "baseline")
@@ -73,6 +77,7 @@ class NestedGitRootTests(unittest.TestCase):
         write(repo, "packages/service/package.json", '{"name":"service","version":"2"}\n')
         write(repo, "packages/neighbor/src/shared.ts", "export const neighbor = 2;\n")
         write(repo, "package-lock.json", '{"lockfileVersion":3,"changed":true}\n')
+        write(repo, "single", "second version\n")
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "change nested, sibling, manifest and deletion")
 
@@ -92,6 +97,11 @@ class NestedGitRootTests(unittest.TestCase):
         self.assertIn("package.json", summary)
         self.assertIn("packages/neighbor/src/shared.ts", summary)
         self.assertIn("package-lock.json", summary)
+        self.assertIn("single", summary)
+        self.assertNotIn("@directory-contents-owner", summary)
+        self.assertIn("@service-team", summary)
+        self.assertIn("@service-owner", summary)
+        self.assertIn("Code Atlas test", summary)
 
     def test_nested_root_unmapped_paths_and_deleted_edges(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -122,6 +132,30 @@ class NestedGitRootTests(unittest.TestCase):
             self.assertEqual(py_delta, js_delta)
             self.assertEqual(py_summary, js_summary)
             self.assertEqual(py_graph, js_graph)
+
+    def test_nested_root_outside_documentation_only_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo, nested = self.make_repo(root)
+            run([*PY, "scan", "--root", str(nested)])
+            git(repo, "checkout", "-qb", "feature")
+            write(repo, "docs/guide.html", "<h1>Guide</h1>\n")
+            write(repo, "LICENSE", "Sample license text\n")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-qm", "outside-root documentation")
+
+            _, py_delta, py_summary = self.scan(PY, nested, root / "python-pr.md")
+            self.assertFalse(py_delta["full_suite_recommended"])
+            self.assertEqual(
+                {item["path"] for item in py_delta["unmapped_changes"]},
+                {"docs/guide.html", "LICENSE"},
+            )
+            self.assertTrue(all(item["reason"] == "outside-scan-root" for item in py_delta["unmapped_changes"]))
+            self.assertNotIn("Broader validation recommended", py_summary)
+            if NODE:
+                _, js_delta, js_summary = self.scan(JS, nested, root / "node-pr.md")
+                self.assertEqual(py_delta, js_delta)
+                self.assertEqual(py_summary, js_summary)
 
 
 if __name__ == "__main__":
