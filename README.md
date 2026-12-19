@@ -1,5 +1,7 @@
 # Code Atlas
 
+<img src="docs/assets/social-preview.png" alt="Code Atlas: know what breaks before you merge" width="100%">
+
 [English](README.md) | [العربية](README.ar.md)
 
 **Know what breaks before you merge.** Code Atlas is an [Agent Skill](https://agentskills.io) and a zero-dependency CLI that builds an incremental, local map of a repository. It helps developers and AI agents answer *“what does this change affect, and which tests should I run?”*—and orient a newcomer even when there are no pending changes.
